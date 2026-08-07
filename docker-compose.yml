@@ -1,0 +1,26 @@
+# Déploiement local ÉpiScope.
+# Phase 0 : seul PostgreSQL est démarré (socle BDD requis pour la Phase 1 - C4).
+# Les services API, frontend, monitoring (Prometheus/Grafana) seront ajoutés
+# aux phases correspondantes (Phase 2, 4, 5) pour respecter l'avancement par phase.
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: episcope-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - episcope_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  episcope_pgdata:
