@@ -21,4 +21,54 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
 
 ---
 
-*Aucun incident enregistré à ce stade (Phase 0 — socle du repo uniquement).*
+## [2026-08-07] Docker/PostgreSQL indisponibles au démarrage de la Phase 1
+
+- **Contexte** : lancement de la Phase 1 (ingestion + agrégation), tentative de
+  `docker compose up -d` pour démarrer PostgreSQL 16 avant d'exécuter
+  `scripts/ingest_and_aggregate.py`.
+- **Détection** : `docker --version` et `docker compose version` échouent
+  (« terme non reconnu ») dans le shell du poste de développement. Vérification
+  complémentaire : ni PostgreSQL natif, ni WSL2 ne sont installés non plus
+  (`psql`, `wsl -l -v` absents).
+- **Diagnostic** : le poste de développement n'a jamais eu Docker Desktop
+  provisionné ; ce n'est pas une régression mais un prérequis d'environnement
+  manquant, non documenté avant cet incident.
+- **Correctif** : installation de Docker Desktop laissée à la charge de
+  l'utilisateur (droits admin, WSL2, redémarrage requis — non automatisable
+  sans risque depuis un script). En attendant, tout le code Phase 1 (schéma,
+  ingestion, agrégation, requêtes, API) a été développé et testé
+  indépendamment de PostgreSQL : l'ingestion des 4 sources a été exécutée
+  réellement contre DuckDB (95 559 lignes au total), et l'agrégation/API ont
+  été validées par tests pytest sur SQLite/DuckDB éphémères. L'exécution
+  bout-en-bout contre PostgreSQL reste à faire dès Docker disponible.
+- **Prévention** : ajouter une vérification de prérequis (`docker`, `docker
+  compose`) au tout début du README Phase 0 dans un futur projet, avant de
+  commencer le développement applicatif.
+- **Impact** : aucune perte de données ni régression ; retard sur la
+  démonstration bout-en-bout de C4/C5 uniquement, sans bloquer le reste du
+  développement Phase 1.
+
+## [2026-08-08] `saison_debut` non entier dans la requête DuckDB des pics épidémiques
+
+- **Contexte** : `data_pipeline/queries/duckdb/pic_epidemique_par_saison.sql`
+  (C2), exécutée pour la première fois contre les données Sentinelles
+  réellement ingérées (28 327 lignes, historique 1984-2026).
+- **Détection** : exécution manuelle de la requête (`run_query.py`) — la
+  colonne `saison_debut` affichait des valeurs comme `1995.51` au lieu d'une
+  année entière (`1995`).
+- **Diagnostic** : contrairement à PostgreSQL, l'opérateur `/` de DuckDB
+  effectue une **division flottante** même entre deux entiers (`semaine /
+  100` renvoie un float). La requête avait été écrite avec un réflexe
+  PostgreSQL (division entière implicite entre `INTEGER`), jamais vérifié
+  contre le moteur réellement ciblé.
+- **Correctif** : remplacement de `/` par l'opérateur de division entière
+  explicite `//` de DuckDB dans le calcul de `saison_debut`
+  (`data_pipeline/queries/duckdb/pic_epidemique_par_saison.sql`). Réexécuté
+  avec succès : `saison_debut`/`saison_fin` sont désormais des entiers
+  (ex. pic Bretagne 1995-1996 : 5103 pour 100 000 habitants, semaine 199551).
+- **Prévention** : ne pas supposer qu'une syntaxe SQL a un comportement
+  identique d'un moteur à l'autre (ici PostgreSQL vs DuckDB) — toujours
+  exécuter une requête contre le moteur cible réel avant de la considérer
+  correcte, ce qui est désormais systématique via `run_query.py`.
+- **Impact** : bug détecté et corrigé avant tout usage en aval (API, futur
+  dashboard) ; aucune donnée erronée n'a été exposée.

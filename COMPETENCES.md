@@ -9,11 +9,11 @@ Mise à jour à la fin de chaque phase.
 
 | # | Compétence | Statut | Preuve(s) | Phase |
 |---|---|---|---|---|
-| C1 | Extraction automatisée de données (Sentinelles, urgences SPF, Météo-France, calendrier scolaire) | ⬜ | `data_pipeline/ingestion/` + logs d'exécution | Phase 1 |
-| C2 | Requêtage SQL (PostgreSQL) et big data (DuckDB) sur séries longues | ⬜ | requêtes versionnées `data_pipeline/` + résultats | Phase 1 |
-| C3 | Agrégation multi-sources (temporelle hebdo, géographique régionale : incidence × météo × calendrier) | ⬜ | scripts d'agrégation + jeu de données résultant | Phase 1 |
-| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | ⬜ | schéma BDD + `docs/rgpd.md` | Phase 1 |
-| C5 | API exposant le jeu de données (paginée, authentifiée) | ⬜ | `backend/api_data/` + tests | Phase 1 |
+| C1 | Extraction automatisée de données (Sentinelles, urgences SPF, Météo-France, calendrier scolaire) | ✅ | `data_pipeline/ingestion/` — 4 sources exécutées réellement : Sentinelles 56 849 lignes, SPF ODISSÉ 18 576, calendrier scolaire 1 287, Météo-France 1 145 415 (96 départements) | Phase 1 |
+| C2 | Requêtage SQL (PostgreSQL) et big data (DuckDB) sur séries longues | 🟨 | `data_pipeline/queries/` — 3 requêtes DuckDB exécutées avec succès sur données réelles (28 327 à 1,1M lignes) ; 3 requêtes PostgreSQL écrites et testées logiquement, exécution réelle en attente de PostgreSQL (voir `INCIDENTS.md`) | Phase 1 |
+| C3 | Agrégation multi-sources (temporelle hebdo, géographique régionale : incidence × météo × calendrier) | ✅ | `data_pipeline/aggregation/weekly_regional.py` — exécuté sur données réelles : 30 059 lignes (région × semaine) ; tests pytest sur cas synthétique (proportion académies en vacances, moyennes météo) | Phase 1 |
+| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | 🟨 | `data_pipeline/models.py` (schéma SQLAlchemy) + `docs/rgpd.md` ; création réelle des tables PostgreSQL en attente de Docker (voir `INCIDENTS.md`) | Phase 1 |
+| C5 | API exposant le jeu de données (paginée, authentifiée) | 🟨 | `backend/api_data/` — 9 tests pytest (auth, pagination, filtre région) passent contre un moteur SQL réel (SQLite) ; vérification contre PostgreSQL/uvicorn en conditions réelles en attente de Docker | Phase 1 |
 
 ## BC02 — Intelligence artificielle
 
@@ -34,12 +34,12 @@ Mise à jour à la fin de chaque phase.
 |---|---|---|---|---|
 | C14 | Analyser le besoin (cahier des charges) | 🟨 | déjà réalisé hors repo — en attente d'intégration dans `docs/` | Phase 0 |
 | C15 | Définir le cadre technique (architecture, modèle de données) | 🟨 | `docs/architecture.md`, `docs/modele-donnees.md` | Phase 0 |
-| C16 | Coordonner le développement | ⬜ | ce document + commits + journal de phases | Continu |
+| C16 | Coordonner le développement | 🟨 | ce document + commits + journal de phases (Phase 0, Phase 1) | Continu |
 | C17 | Concevoir composants et interfaces (frontend, API) | ⬜ | `frontend/` (dashboard) | Phase 4 |
 | C18 | Tests automatisés à chaque versionnement | ⬜ | `.github/workflows/app-ci.yml` (lint + tests) | Phase 4 |
 | C19 | CD de l'application (build Docker → run local) | ⬜ | `.github/workflows/app-ci.yml` + `docker-compose.yml` | Phase 4 |
 | C20 | Surveiller l'application en production (supervision, alerting) | ⬜ | `monitoring/` (Prometheus/Grafana) + healthchecks | Phase 5 |
-| C21 | Gérer un incident réel | ⬜ | `INCIDENTS.md` (au moins une entrée réelle documentée) | Continu |
+| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 2 incidents réels documentés (Docker/PostgreSQL indisponibles ; bug de division entière DuckDB dans une requête C2) | Continu |
 
 ---
 
@@ -51,3 +51,25 @@ Mise à jour à la fin de chaque phase.
 - `README.md`, `INCIDENTS.md`, `COMPETENCES.md` (ce fichier)
 - `docs/architecture.md`, `docs/modele-donnees.md` (C15)
 - Dépôt git initialisé
+
+## Réalisé en Phase 1 (C1, C2, C3, C4, C5)
+
+- `data_pipeline/reference/` : référentiels région/département/académie (dérivés
+  d'API officielles — geo.api.gouv.fr, data.education.gouv.fr)
+- `data_pipeline/models.py`, `data_pipeline/db.py` : schéma PostgreSQL (SQLAlchemy) + connexion DuckDB
+- `docs/rgpd.md` : cadre RGPD (C4)
+- `data_pipeline/ingestion/{sentinelles,urgences_spf,meteo_france,calendrier_scolaire}.py` :
+  4 scripts d'extraction, tolérants aux pannes, exécutés réellement (C1)
+- `data_pipeline/aggregation/weekly_regional.py` : agrégation hebdo × régionale (C3),
+  exécutée réellement (30 059 lignes)
+- `data_pipeline/queries/{postgres,duckdb}/*.sql` + `run_query.py` : requêtes SQL (C2)
+- `backend/api_data/` : API `/data` paginée, authentifiée par clé API (C5)
+- `data_pipeline/tests/`, `backend/api_data/tests/` : 15 tests pytest (tolérance
+  aux pannes réseau, logique d'agrégation, auth/pagination API)
+- `scripts/ingest_and_aggregate.py` : point d'entrée Phase 1
+- Mise à jour de `docs/modele-donnees.md` (§3bis, ajustements faits en implémentant)
+  et `INCIDENTS.md` (2 incidents réels)
+- **Point ouvert** : Docker/PostgreSQL indisponibles sur ce poste au moment de la
+  Phase 1 (voir `INCIDENTS.md`) — le code et les tests sont prêts, l'exécution
+  réelle de l'upsert PostgreSQL et de l'API contre PostgreSQL reste à faire dès
+  Docker installé (`scripts/ingest_and_aggregate.py` + `uvicorn backend.api_data.main:app`)

@@ -2,9 +2,13 @@
 
 Ce document décrit le modèle de données conceptuel et sa répartition entre
 PostgreSQL et DuckDB. Le schéma RGPD détaillé (registre de traitement,
-minimisation, non-réidentification) sera formalisé dans `docs/rgpd.md` en
-Phase 1 (C4) ; les principes structurants qui en découlent sont posés ici
-puisqu'ils conditionnent le modèle de données.
+minimisation, non-réidentification) est formalisé dans
+[docs/rgpd.md](rgpd.md) (C4).
+
+> **Mise à jour Phase 1.** Le schéma ci-dessous a été affiné lors de
+> l'implémentation (`data_pipeline/models.py`) par rapport à la version
+> Phase 0 : voir §3bis pour le détail et la justification de chaque
+> ajustement. La version SQLAlchemy fait foi.
 
 ## 1. Granularité
 
@@ -47,7 +51,6 @@ erDiagram
         int id PK
         string code_insee
         string nom
-        string zone_scolaire
     }
 
     SEMAINE_EPIDEMIO {
@@ -65,12 +68,15 @@ erDiagram
         float incidence_grippe_sentinelles
         float incidence_ira_sentinelles
         float incidence_gastro_sentinelles
-        float volume_passages_urgences_oscour
-        float volume_actes_sos_medecins
+        float taux_passages_urgences_grippe
+        float taux_actes_sos_medecins_grippe
+        float taux_passages_urgences_ira
+        float taux_actes_sos_medecins_ira
+        float taux_passages_urgences_gastro
+        float taux_actes_sos_medecins_gastro
         float temperature_moyenne
         float humidite_moyenne
-        bool periode_vacances_scolaires
-        string source_maj
+        float part_academies_en_vacances
         timestamp ingere_le
     }
 
@@ -84,15 +90,16 @@ erDiagram
         string version_modele
         timestamp predit_le
     }
-
-    CALENDRIER_SCOLAIRE {
-        int id PK
-        string zone_scolaire
-        date date_debut_vacances
-        date date_fin_vacances
-        string libelle_periode
-    }
 ```
+
+## 3bis. Ajustements faits lors de l'implémentation (Phase 1)
+
+| Point Phase 0 | Ajustement Phase 1 | Pourquoi |
+|---|---|---|
+| `REGION.zone_scolaire` (1 zone par région) | Supprimé. Remplacé par `INDICATEUR_HEBDO.part_academies_en_vacances` (proportion 0–1) | Les zones A/B/C sont définies par **académie**, pas par région, et une région peut contenir plusieurs académies (ex. Nouvelle-Aquitaine = Bordeaux + Limoges + Poitiers, pas toujours dans la même zone). Un champ unique par région aurait fabriqué une fausse précision. Le détail par académie (table `CALENDRIER_SCOLAIRE` conceptuelle) est conservé dans DuckDB (`raw_calendrier_scolaire`) et agrégé en proportion lors du calcul de `INDICATEUR_HEBDO` (C3). |
+| `INDICATEUR_HEBDO.volume_passages_urgences_oscour` / `volume_actes_sos_medecins` (1 champ chacun) | Éclatés en 6 champs `taux_{passages_urgences,actes_sos_medecins}_{grippe,ira,gastro}` | La source réelle (SPF ODISSÉ, ex-Géodes) publie un jeu de données **par pathologie**, en taux pour 10 000 passages/actes — pas un volume brut agrégé toutes causes. Conserver la même décomposition que Sentinelles (grippe/IRA/gastro) permet de croiser les deux sources pathologie par pathologie. |
+| `INDICATEUR_HEBDO.source_maj` | Supprimé (redondant avec `ingere_le` + traçabilité au niveau DuckDB) | Simplification : la table `raw_*` DuckDB associée à chaque source fait déjà foi pour la traçabilité amont. |
+| Table `CALENDRIER_SCOLAIRE` dédiée en PostgreSQL | Non créée en PostgreSQL (reste en DuckDB uniquement, `raw_calendrier_scolaire`, au grain académie) | L'API `/data` sert `INDICATEUR_HEBDO` (qui contient déjà `part_academies_en_vacances`) ; dupliquer le calendrier brut en PostgreSQL n'aurait servi aucun usage identifié en Phase 1. |
 
 ## 4. Notes de conception
 
@@ -107,9 +114,9 @@ erDiagram
 - Aucune table ne contient d'identifiant individuel, d'adresse précise ou de
   donnée de santé nominative : conforme à la contrainte « aucune donnée
   patient » du projet.
-- Le détail des contraintes (clés étrangères, index, unicité
-  région+semaine) sera formalisé en DDL PostgreSQL lors de la Phase 1 (C4),
-  avec la documentation RGPD complète.
+- Les contraintes (clés étrangères, unicité région+semaine, unicité
+  code_insee) sont implémentées dans `data_pipeline/models.py` (SQLAlchemy)
+  et détaillées dans `docs/rgpd.md` pour le volet RGPD.
 
 ## 5. Compétences couvertes
 

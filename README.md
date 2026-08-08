@@ -18,10 +18,10 @@ Commanditaire fictif : une ARS / un groupement hospitalier.
 ## Données et RGPD
 
 Toutes les données utilisées sont **publiques et agrégées** (Réseau Sentinelles,
-Santé Publique France / Géodes OSCOUR & SOS Médecins, Météo-France, calendrier
-scolaire officiel). **Aucune donnée patient nominative n'est utilisée.** Le cadre
-RGPD (minimisation, registre de traitement, non-réidentification) est documenté
-dans [docs/modele-donnees.md](docs/modele-donnees.md).
+Santé Publique France / ODISSÉ — ex-Géodes — OSCOUR & SOS Médecins, Météo-France,
+calendrier scolaire officiel). **Aucune donnée patient nominative n'est utilisée.**
+Le cadre RGPD (minimisation, registre de traitement, non-réidentification) est
+documenté dans [docs/rgpd.md](docs/rgpd.md).
 
 ## Stack
 
@@ -41,12 +41,19 @@ dans [docs/modele-donnees.md](docs/modele-donnees.md).
 
 ```
 episcope/
-├── docs/                # C14 (cahier des charges) et C15 (conception technique)
-├── data_pipeline/        # Ingestion et agrégation (C1, C2, C3)
+├── docs/                        # C14 (cahier des charges) et C15 (conception technique), rgpd.md (C4)
+├── data_pipeline/
+│   ├── reference/                # référentiels région/département/académie (C4)
+│   ├── ingestion/                 # C1 : Sentinelles, SPF ODISSÉ, Météo-France, calendrier scolaire
+│   ├── aggregation/                # C3 : agrégation hebdo x régionale
+│   ├── queries/                     # C2 : requêtes SQL PostgreSQL et DuckDB
+│   ├── tests/                        # tests pytest (ingestion, agrégation)
+│   ├── models.py                      # schéma PostgreSQL (SQLAlchemy)
+│   └── db.py
 ├── backend/
-│   ├── api_data/         # API du jeu de données (C5)
-│   ├── api_predict/      # API exposant le modèle (C9)
-│   └── agent/            # Agent LangGraph + RAG (C7, C8, C10)
+│   ├── api_data/                 # API du jeu de données (C5)
+│   ├── api_predict/               # API exposant le modèle (C9)
+│   └── agent/                      # Agent LangGraph + RAG (C7, C8, C10)
 ├── model/                 # Entraînement, tests, monitoring (C11, C12, C13)
 ├── frontend/              # Dashboard React/TS (C17)
 ├── monitoring/            # Prometheus/Grafana, alerting (C20)
@@ -56,7 +63,7 @@ episcope/
 └── INCIDENTS.md           # Journal des incidents réels (C21)
 ```
 
-## Démarrage (Phase 0)
+## Démarrage
 
 ```bash
 git clone <remote-a-configurer> episcope
@@ -64,12 +71,32 @@ cd episcope
 cp .env.example .env        # puis renseigner les valeurs
 python -m venv .venv
 # Windows : .venv\Scripts\activate | macOS/Linux : source .venv/bin/activate
+pip install -r requirements.txt
 docker compose up -d        # démarre PostgreSQL 16
 ```
 
-Les instructions d'ingestion (Phase 1), d'entraînement (Phase 2), d'agent (Phase 3)
-et de lancement complet de l'application (Phase 4) seront ajoutées au fur et à
-mesure des phases, avec un script de démonstration de bout en bout en Phase 6.
+## Phase 1 — Données
+
+```bash
+# Ingestion des 4 sources publiques vers DuckDB (C1), puis agrégation
+# hebdo x régionale vers PostgreSQL (C3) — nécessite PostgreSQL démarré.
+python scripts/ingest_and_aggregate.py
+
+# Requêtes SQL de démonstration (C2)
+python -m data_pipeline.queries.run_query postgres/top_regions_derniere_semaine.sql
+python -m data_pipeline.queries.run_query duckdb/pic_epidemique_par_saison.sql
+
+# API du jeu de données (C5) — nécessite API_SECRET_KEY dans .env,
+# transmise ensuite via l'en-tête HTTP X-API-Key
+uvicorn backend.api_data.main:app --reload
+
+# Tests
+pytest
+```
+
+Les instructions d'entraînement (Phase 2), d'agent (Phase 3) et de lancement
+complet de l'application (Phase 4) seront ajoutées au fur et à mesure des
+phases, avec un script de démonstration de bout en bout en Phase 6.
 
 ## Avancement et preuves
 
