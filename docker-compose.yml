@@ -1,4 +1,4 @@
-# Déploiement local ÉpiScope (Phase 4, C19).
+# Déploiement local ÉpiScope (Phase 4 C19, Phase 5 C20).
 #
 # Prérequis avant `docker compose up` : PostgreSQL doit avoir été peuplé
 # (`python scripts/ingest_and_aggregate.py`) et un modèle entraîné
@@ -40,6 +40,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   api_predict:
     build:
@@ -59,6 +65,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   agent:
     build:
@@ -79,6 +91,12 @@ services:
     depends_on:
       - api_data
       - api_predict
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   frontend:
     build:
@@ -92,6 +110,44 @@ services:
       - api_data
       - api_predict
       - agent
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: episcope-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - episcope_prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api_data
+      - api_predict
+      - agent
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: episcope-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-changeme}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - episcope_grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
 
 volumes:
   episcope_pgdata:
+  episcope_prometheus_data:
+  episcope_grafana_data:

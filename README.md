@@ -56,7 +56,7 @@ episcope/
 │   └── agent/                      # Agent LangGraph + RAG (C7, C8, C10)
 ├── model/                 # Entraînement, tests, monitoring (C11, C12, C13)
 ├── frontend/              # Dashboard React/TS : carte, courbes, prévision, chat (C17, C10)
-├── monitoring/            # Prometheus/Grafana, alerting (C20)
+├── monitoring/            # Prometheus/Grafana provisionnés, drift Evidently (C11, C20)
 ├── docker/                # Dockerfiles (backend partagé, frontend) — C19
 ├── .github/workflows/     # Pipelines CI/CD modèle et appli (C13, C18, C19)
 ├── docker-compose.yml
@@ -164,6 +164,31 @@ docker compose up -d --build
 CI/CD applicatif (C18/C19) : voir `.github/workflows/app-ci.yml` — tests
 backend + lint/tests/build frontend à chaque push, puis build des images
 Docker et démarrage réel local avec vérification `/health` (job `build-and-run`).
+
+## Phase 5 — Exploitation
+
+```bash
+# Tout démarrer avec supervision (C20) — api_data :8000, api_predict :8001,
+# agent :8002, frontend :3000, Prometheus :9090, Grafana :3001 (admin / voir
+# GRAFANA_ADMIN_PASSWORD dans .env)
+docker compose up -d --build
+
+# Rapport de dérive + scénario d'épidémie précoce (C11), sur données réelles
+python -m monitoring.drift_report
+python -m monitoring.scenario_derive_episode_atypique
+```
+
+Dashboard Grafana provisionné automatiquement
+(`monitoring/grafana/provisioning/`) : requêtes/s, taux d'erreurs 5xx,
+latence p95, répartition des codes HTTP, par service. Alertes Prometheus
+(`monitoring/prometheus/alert_rules.yml`) : service indisponible, taux
+d'erreur élevé, latence élevée.
+
+Voir [docs/demo-derive-c11.md](docs/demo-derive-c11.md) (C11, résultat réel
+du scénario d'épidémie précoce : RMSE ×36, dérive détectée sur 50% des
+features) et [docs/runbook-incident.md](docs/runbook-incident.md) (C21,
+procédure de réponse à incident + exemple concret ancré dans un incident
+réel du projet).
 
 Les instructions du script de démonstration de bout en bout complet seront
 ajoutées en Phase 6.

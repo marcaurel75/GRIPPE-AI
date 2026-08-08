@@ -24,7 +24,7 @@ Mise à jour à la fin de chaque phase.
 | C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
 | C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
 | C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ✅ | `backend/agent/main.py` (API `/agent/chat`, testée réellement en HTTP) + `frontend/src/components/{ForecastPanel,ChatPanel}.tsx` (appellent `/predict` et `/agent/chat`) | Phase 4 |
-| C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) — rapport réel généré sur données réelles (drift détecté : 50% des features, transition saisonnière hiver→été) ; scénario de dérive actif Phase 5 | Phase 2 / Phase 5 |
+| C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) + `monitoring/scenario_derive_episode_atypique.py` — scénario d'épidémie précoce exécuté réellement (`docs/demo-derive-c11.md`) : dérive détectée (50% des features), RMSE ×36 par rapport aux conditions normales | Phase 2 / Phase 5 |
 | C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ✅ | `model/tests/` — 15 tests pytest (anti-fuite, split temporel strict, gate de non-régression, qualité des données) | Phase 2 |
 | C13 | CI/CD du modèle (train → eval → registry → deploy) | ✅ | `.github/workflows/model-ci.yml` (jobs test + train), `model/registry.py`, `scripts/ci_train.py` — exécuté réellement en local (entraînement réel, promotion réussie) | Phase 2 |
 
@@ -38,8 +38,8 @@ Mise à jour à la fin de chaque phase.
 | C17 | Concevoir composants et interfaces (frontend, API) | ✅ | `frontend/` (React/TS, Vite) : `RegionGrid`, `IncidenceChart`, `ForecastPanel`, `ChatPanel` — 12 tests pytest/vitest, build TS réussi | Phase 4 |
 | C18 | Tests automatisés à chaque versionnement | ✅ | `.github/workflows/app-ci.yml` (jobs `backend-tests`, `frontend-tests` : lint + tests unitaires à chaque push) | Phase 4 |
 | C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (4 services applicatifs + Postgres), `.github/workflows/app-ci.yml` (job `build-and-run` : build + démarrage réel + vérification `/health` sur le runner CI) | Phase 4 |
-| C20 | Surveiller l'application en production (supervision, alerting) | ⬜ | `monitoring/` (Prometheus/Grafana) + healthchecks | Phase 5 |
-| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 2 incidents réels documentés (Docker/PostgreSQL indisponibles ; bug de division entière DuckDB dans une requête C2) | Continu |
+| C20 | Surveiller l'application en production (supervision, alerting) | ✅ | Les 3 API instrumentées (`prometheus-fastapi-instrumentator`, `/metrics` vérifié réellement) ; `monitoring/prometheus/` (scrape + 3 règles d'alerte), `monitoring/grafana/` (dashboard provisionné, 5 panneaux) ; healthchecks Docker sur les 5 services applicatifs | Phase 5 |
+| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 9 incidents réels documentés ; `docs/runbook-incident.md` (procédure + exemple concret ancré dans un incident réel du projet) | Continu |
 
 ---
 
@@ -177,3 +177,29 @@ Mise à jour à la fin de chaque phase.
   correct) et seront exécutés pour de vrai dès Docker installé, ou via
   `app-ci.yml` sur un vrai runner GitHub Actions (Docker déjà disponible
   nativement là-bas)
+
+## Réalisé en Phase 5 (C11, C20, C21)
+
+- Instrumentation Prometheus des 3 API (`prometheus-fastapi-instrumentator`)
+  — `/metrics` vérifié réellement (requêtes, latence, taille) via TestClient
+- `monitoring/prometheus/prometheus.yml` (scrape des 3 services) et
+  `alert_rules.yml` (3 règles : service indisponible, taux d'erreur élevé,
+  latence élevée)
+- `monitoring/grafana/provisioning/` : datasource Prometheus auto-provisionnée
+  + dashboard "ÉpiScope — Vue d'ensemble" (5 panneaux), JSON/YAML validés
+- `docker-compose.yml` : ajout des services `prometheus` et `grafana` +
+  `healthcheck` sur les 5 services applicatifs (Python : `urllib.request` ;
+  frontend : `wget --spider`)
+- `monitoring/scenario_derive_episode_atypique.py` : scénario de dérive
+  (épidémie précoce, décile haut de la cible décalé à mi-octobre) exécuté
+  réellement — dérive détectée (50% des features), RMSE 397,4 vs ~11 en
+  conditions normales (`docs/demo-derive-c11.md`)
+- `docs/runbook-incident.md` (C21) : procédure générale (détection → triage
+  → mitigation → communication → post-mortem) + exemple concret basé sur un
+  incident réel du projet (démarrage FastAPI / PostgreSQL indisponible)
+- 1 nouvel incident réel documenté dans `INCIDENTS.md` : conflit de version
+  `prometheus-fastapi-instrumentator` cassant toute la suite de tests
+  (corrigé, épinglage de version) — **9 incidents réels au total**
+- **Point ouvert (inchangé)** : Prometheus/Grafana non démarrés réellement
+  sur ce poste (Docker) — instrumentation et configuration validées
+  indépendamment (tests + lecture syntaxique)

@@ -1,0 +1,41 @@
+# Règles d'alerte (C20). Visibles dans Prometheus (onglet Alerts) ; pas
+# d'Alertmanager en Phase 5 (déploiement local, cf. prometheus.yml).
+groups:
+  - name: episcope-disponibilite
+    rules:
+      - alert: ServiceIndisponible
+        expr: up == 0
+        for: 1m
+        labels:
+          severite: critique
+        annotations:
+          summary: "Service {{ $labels.job }} indisponible"
+          description: "Prometheus ne parvient plus à scraper {{ $labels.job }} ({{ $labels.instance }}) depuis 1 minute. Voir docs/runbook-incident.md."
+
+  - name: episcope-erreurs
+    rules:
+      - alert: TauxErreurEleve
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) by (job)
+          /
+          sum(rate(http_requests_total[5m])) by (job)
+          > 0.05
+        for: 5m
+        labels:
+          severite: avertissement
+        annotations:
+          summary: "Taux d'erreurs 5xx élevé sur {{ $labels.job }}"
+          description: "Plus de 5% des requêtes vers {{ $labels.job }} échouent (5xx) sur les 5 dernières minutes."
+
+  - name: episcope-latence
+    rules:
+      - alert: LatenceElevee
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job))
+          > 1
+        for: 5m
+        labels:
+          severite: avertissement
+        annotations:
+          summary: "Latence p95 > 1s sur {{ $labels.job }}"
+          description: "95% des requêtes vers {{ $labels.job }} mettent plus d'1 seconde sur les 5 dernières minutes."

@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Query
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 
 
 def get_session():

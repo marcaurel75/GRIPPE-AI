@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from backend.agent.agent import construire_llm
 from backend.agent.graph import construire_graphe
@@ -19,6 +20,7 @@ app = FastAPI(
     description="Explique en langage naturel l'incidence/la prévision de la grippe et oriente vers des conseils de prévention (Brique 2).",
     version="0.1.0",
 )
+Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 
 _llm = None
 

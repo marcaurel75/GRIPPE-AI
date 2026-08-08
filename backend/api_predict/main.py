@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import joblib
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, status
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,6 +41,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 
 
 N_SEMAINES_HISTORIQUE = 6  # >= 4 requis par construire_vecteur_inference (lags + moyenne mobile)

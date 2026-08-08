@@ -198,3 +198,27 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
 - **Impact** : aucun en dehors des tests (détecté avant tout commit) ; a
   confirmé que le smoke-test de démarrage réel (utile pour la CD, C19)
   fonctionne comme prévu quand PostgreSQL est disponible.
+
+## [2026-08-08] `prometheus-fastapi-instrumentator` casse toute la suite de tests
+
+- **Contexte** : installation de `prometheus-fastapi-instrumentator` (C20,
+  Phase 5) pour exposer `/metrics` sur les 3 API.
+- **Détection** : `pip install` affiche un avertissement de conflit
+  (`fastapi 0.115.5 requires starlette<0.42.0,>=0.40.0, but you have
+  starlette 1.5.0`) ; `pytest` échoue ensuite immédiatement à la collection
+  avec `TypeError: Router.__init__() got an unexpected keyword argument
+  'on_startup'` sur les 3 API.
+- **Diagnostic** : la dernière version de `prometheus-fastapi-instrumentator`
+  (8.1.0) exige `starlette>=1.0.0`, une version majeure incompatible avec
+  `fastapi==0.115.5` (API interne de `Router` différente) — l'installer a
+  silencieusement mis à niveau `starlette` et cassé FastAPI dans son
+  ensemble, pas seulement l'instrumentation ajoutée.
+- **Correctif** : réinstallation de `starlette` dans la plage compatible
+  (`>=0.40.0,<0.42.0`), puis épinglage de
+  `prometheus-fastapi-instrumentator==7.1.0` (dernière version compatible
+  avec cette plage) dans `requirements.txt`.
+- **Prévention** : après l'ajout de toute nouvelle dépendance, relancer
+  immédiatement `pytest` avant de continuer — un conflit de version peut
+  casser des modules qui n'ont rien à voir avec la fonctionnalité ajoutée.
+- **Impact** : aucun, détecté avant tout commit ; toute la suite (51 tests)
+  était temporairement cassée pendant quelques minutes en local.
