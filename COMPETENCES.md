@@ -20,8 +20,8 @@ Mise à jour à la fin de chaque phase.
 | # | Compétence | Statut | Preuve(s) | Phase |
 |---|---|---|---|---|
 | C6 | Veille technologique en IA | 👤 | À produire par le candidat, hors périmètre de cet agent | — |
-| C7 | Identifier un service IA (LLM) adapté au besoin | ⬜ | `docs/choix-llm.md` (comparatif documenté) | Phase 3 |
-| C8 | Paramétrer le service IA (agent, prompts, RAG) | ⬜ | `backend/agent/` + prompt système + config | Phase 3 |
+| C7 | Identifier un service IA (LLM) adapté au besoin | ✅ | `docs/choix-llm.md` — comparatif documenté (Claude/GPT/Mistral/open-weight), choix Anthropic Claude justifié | Phase 3 |
+| C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
 | C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
 | C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ⬜ | `frontend/` (chat) + `backend/agent/` branché sur `/data` et `/predict` | Phase 4 |
 | C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) — rapport réel généré sur données réelles (drift détecté : 50% des features, transition saisonnière hiver→été) ; scénario de dérive actif Phase 5 | Phase 2 / Phase 5 |
@@ -107,3 +107,42 @@ Mise à jour à la fin de chaque phase.
   partiel (période récente uniquement) — un entraînement de qualité
   production nécessite le backfill complet (`previous-1950-2024`), plus
   coûteux en temps (voir `README.md`, section Phase 2)
+
+## Réalisé en Phase 3 (C7, C8)
+
+- `docs/choix-llm.md` : comparatif documenté (appel d'outils, français,
+  résidence des données, coût, intégration LangChain) entre Claude, GPT,
+  Mistral et un modèle open-weight auto-hébergé ; choix motivé d'Anthropic
+  Claude, avec limite assumée documentée (pas de résidence UE garantie)
+- `backend/agent/rag/corpus/` : 4 fiches de prévention **réelles**,
+  récupérées et attribuées (Ameli.fr, Santé publique France) — vaccination,
+  gestes barrières, symptômes/consultation, définition/saisonnalité ;
+  `backend/agent/rag/fetch_corpus.py` documente comment les re-télécharger
+- `backend/agent/rag/retriever.py` : recherche RAG par TF-IDF (choix
+  justifié : corpus petit et statique, pas de dépendance/clé
+  supplémentaire pour un modèle d'embeddings)
+- `backend/agent/graph.py` : graphe LangGraph — nœuds `classify_intent`,
+  `clarify`, `fetch_data`, `retrieve_advice`, `generate_answer` ; outils
+  `get_incidence` (→ `/data`), `get_forecast` (→ `/predict`),
+  `search_advice` (→ RAG) ; jamais de calcul par le LLM lui-même
+- `backend/agent/prompts.py` : prompt système anti-hallucination (ne
+  répondre qu'à partir des données fournies, distinguer observation vs
+  prévision, refuser le hors-périmètre)
+- `backend/agent/logging_routage.py` : journal structuré de chaque décision
+  de routage (nœud, décision, détails)
+- `backend/agent/tests/` : 10 tests pytest avec LLM factice (routage,
+  clarification, appel d'outils, garde-fou hors périmètre, résilience à un
+  outil en échec, robustesse au JSON mal formé)
+- **Exécution réelle avec l'API Anthropic** (`docs/demo-agent-c8.md`) sur 4
+  scénarios : conseil de prévention (RAG réel + réponse fidèle aux fiches),
+  données avec API `/data` indisponible (refus explicite d'inventer un
+  chiffre), question hors périmètre, clarification demandée pour une
+  prévision sans région précisée
+- 1 incident réel documenté : réponse JSON de classification entourée de
+  balises markdown par Claude, cassant le parsing — détecté au premier
+  appel réel, corrigé, test de non-régression ajouté (voir `INCIDENTS.md`)
+- **Point ouvert** : `get_incidence`/`get_forecast` nécessitent les API
+  `/data`/`/predict` démarrées (donc PostgreSQL, toujours en attente de
+  Docker) pour un scénario "données"/"prévision" bout-en-bout complet — déjà
+  démontré en dégradation propre (scénario 2), sera revérifié en conditions
+  normales dès Docker installé

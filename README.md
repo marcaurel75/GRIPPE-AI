@@ -123,9 +123,24 @@ Le modèle entraîné sur ce périmètre n'a donc qu'~1,5 an d'historique comple
 d'une saison à l'autre — un backfill météo complet (`previous-1950-2024`)
 est nécessaire avant un entraînement de qualité production (cf. `INCIDENTS.md`).
 
-Les instructions d'agent (Phase 3) et de lancement complet de l'application
-(Phase 4) seront ajoutées au fur et à mesure des phases, avec un script de
-démonstration de bout en bout en Phase 6.
+## Phase 3 — Assistant (agent IA)
+
+```bash
+# Nécessite LLM_API_KEY dans .env (clé API Anthropic, voir docs/choix-llm.md, C7)
+python -m backend.agent.agent "Comment se faire vacciner contre la grippe ?"
+
+# Tests (LLM factice, aucun appel réseau/API payant)
+pytest backend/agent
+```
+
+Voir [docs/choix-llm.md](docs/choix-llm.md) (C7, comparatif et choix du
+service LLM) et [docs/demo-agent-c8.md](docs/demo-agent-c8.md) (C8, 4
+scénarios réels exécutés avec l'API Anthropic : conseil de prévention,
+donnée avec API indisponible, hors périmètre, clarification).
+
+Les instructions de lancement complet de l'application (Phase 4) seront
+ajoutées au fur et à mesure des phases, avec un script de démonstration de
+bout en bout en Phase 6.
 
 ## Avancement et preuves
 

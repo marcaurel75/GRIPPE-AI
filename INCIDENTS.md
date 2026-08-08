@@ -97,3 +97,36 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
 - **Impact** : aucun — détecté avant tout commit, corrigé immédiatement,
   aucune régression fonctionnelle réelle (l'API se comportait correctement,
   seul le test était mal isolé).
+
+## [2026-08-08] Premier appel réel à l'API Anthropic : crédit insuffisant puis JSON mal parsé
+
+- **Contexte** : premier appel réel de l'agent (`backend/agent/agent.py`, C8)
+  à l'API Anthropic (Claude), après configuration de `LLM_API_KEY` dans `.env`.
+- **Détection (1/2)** : le premier appel a échoué avec
+  `anthropic.BadRequestError: ... Your credit balance is too low`.
+- **Diagnostic (1/2)** : compte Anthropic sans crédit disponible (API
+  facturée à la consommation, distincte d'un abonnement Claude.ai).
+- **Correctif (1/2)** : crédit ajouté par l'utilisateur sur
+  console.anthropic.com (Plans & Billing) — aucune action côté code.
+- **Détection (2/2)** : une fois le crédit ajouté, l'appel a bien atteint
+  l'API, mais l'agent a répondu "hors périmètre" à une question de
+  prévention légitime ("Comment se faire vacciner contre la grippe...").
+  Log : `classify_intent : réponse LLM non-JSON, repli sur hors_perimetre`.
+- **Diagnostic (2/2)** : Claude a entouré sa réponse JSON de balises
+  markdown (```` ```json ... ``` ````) malgré la consigne du prompt de
+  classification ("réponds uniquement avec un objet JSON, sans texte
+  autour"). `json.loads()` échouait sur ces balises, déclenchant le repli
+  de sécurité sur `hors_perimetre` — un comportement sûr (pas de fausse
+  donnée) mais incorrect ici.
+- **Correctif (2/2)** : ajout de `_extraire_json()`
+  (`backend/agent/graph.py`) qui retire les balises ```` ``` ````/```` ```json ````
+  avant de parser. Test de non-régression ajouté
+  (`test_reponse_json_entouree_de_balises_markdown_est_quand_meme_parsee`).
+- **Prévention** : ne jamais faire confiance à un format de sortie LLM
+  sans le nettoyer avant parsing, même avec une consigne explicite dans le
+  prompt — ce comportement (balises markdown autour du JSON) est connu et
+  documenté chez plusieurs fournisseurs de LLM.
+- **Impact** : aucune fausse information exposée (le garde-fou anti-
+  hallucination a correctement refusé de répondre plutôt que d'halluciner),
+  mais l'agent répondait "hors périmètre" à tort sur des questions
+  légitimes tant que le correctif n'était pas appliqué.
