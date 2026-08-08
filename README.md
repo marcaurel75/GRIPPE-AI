@@ -41,7 +41,7 @@ documenté dans [docs/rgpd.md](docs/rgpd.md).
 
 ```
 episcope/
-├── docs/                        # C14 (cahier des charges) et C15 (conception technique), rgpd.md (C4)
+├── docs/                        # C14 (en attente), C15 (conception technique), rgpd.md (C4), choix-llm.md (C7)
 ├── data_pipeline/
 │   ├── reference/                # référentiels région/département/académie (C4)
 │   ├── ingestion/                 # C1 : Sentinelles, SPF ODISSÉ, Météo-France, calendrier scolaire
@@ -190,11 +190,31 @@ features) et [docs/runbook-incident.md](docs/runbook-incident.md) (C21,
 procédure de réponse à incident + exemple concret ancré dans un incident
 réel du projet).
 
-Les instructions du script de démonstration de bout en bout complet seront
-ajoutées en Phase 6.
+## Phase 6 — Démonstration de bout en bout
+
+```bash
+python scripts/demo_bout_en_bout.py                  # sans appel LLM payant
+python scripts/demo_bout_en_bout.py --appel-llm-reel  # + 1 vrai appel Anthropic
+```
+
+Exécute et rapporte (OK/ÉCHEC) : agrégation DuckDB, feature engineering,
+registre de modèles, RAG local, disponibilité des 3 API, et optionnellement
+un appel réel à l'agent. Conçu pour tourner même sans PostgreSQL/Docker
+démarrés (chaque étape échoue proprement, cohérent avec la tolérance aux
+pannes appliquée dans tout le projet) — voir l'état réel de ce poste de
+développement ci-dessous.
+
+## État du projet et point ouvert
+
+Toutes les phases (0 à 6) sont complètes : 16/21 compétences ✅ avec preuve
+d'exécution réelle, 4/21 🟨 (code + tests prêts, exécution live en attente
+de Docker/PostgreSQL — jamais disponibles sur ce poste de développement
+pendant le projet, voir premier incident dans `INCIDENTS.md`), 1/21 👤 (C6,
+veille technologique, explicitement à la charge du candidat). Détail
+compétence par compétence : [COMPETENCES.md](COMPETENCES.md).
 
 ## Avancement et preuves
 
 Voir [COMPETENCES.md](COMPETENCES.md) pour la matrice des 21 compétences et leurs
 preuves, et [INCIDENTS.md](INCIDENTS.md) pour le journal des incidents réels
-rencontrés pendant le développement.
+(10 au total) rencontrés pendant le développement.

@@ -14,10 +14,16 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from pathlib import Path
 
-from data_pipeline.db import init_duckdb_schema
-from data_pipeline.ingestion import calendrier_scolaire, meteo_france, sentinelles, urgences_spf
-from model.train import entrainer
+# Permet `python scripts/ci_train.py` sans PYTHONPATH explicite (utilisé tel
+# quel par .github/workflows/model-ci.yml). Bug réel rencontré en Phase 6,
+# qui aurait aussi cassé ce job CI — cf. INCIDENTS.md.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from data_pipeline.db import init_duckdb_schema  # noqa: E402
+from data_pipeline.ingestion import calendrier_scolaire, meteo_france, sentinelles, urgences_spf  # noqa: E402
+from model.train import entrainer  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)

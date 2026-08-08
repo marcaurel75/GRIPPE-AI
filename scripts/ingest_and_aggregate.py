@@ -9,9 +9,16 @@ Usage : ./.venv/Scripts/python.exe scripts/ingest_and_aggregate.py
 from __future__ import annotations
 
 import logging
+import sys
+from pathlib import Path
 
-from data_pipeline.aggregation.weekly_regional import build_indicateur_hebdo, upsert_postgres
-from data_pipeline.ingestion.run_all import run_all
+# Permet `python scripts/ingest_and_aggregate.py` sans PYTHONPATH explicite
+# (le script est exécuté directement, pas comme module — sys.path ne contient
+# pas la racine du repo par défaut). Bug réel rencontré en Phase 6, cf. INCIDENTS.md.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from data_pipeline.aggregation.weekly_regional import build_indicateur_hebdo, upsert_postgres  # noqa: E402
+from data_pipeline.ingestion.run_all import run_all  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)

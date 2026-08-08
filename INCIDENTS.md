@@ -222,3 +222,36 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
   casser des modules qui n'ont rien à voir avec la fonctionnalité ajoutée.
 - **Impact** : aucun, détecté avant tout commit ; toute la suite (51 tests)
   était temporairement cassée pendant quelques minutes en local.
+
+## [2026-08-08] `scripts/*.py` cassent sans `PYTHONPATH` explicite (dont un job CI réel)
+
+- **Contexte** : première exécution de `scripts/demo_bout_en_bout.py` (C21
+  Phase 6) sans définir `PYTHONPATH` manuellement au préalable — contrairement
+  aux exécutions précédentes de `scripts/ci_train.py`, toujours lancées
+  jusqu'ici avec `PYTHONPATH` positionné explicitement dans la commande.
+- **Détection** : `ModuleNotFoundError: No module named 'data_pipeline'` dès
+  le premier import, alors même que la commande documentée dans `README.md`
+  ne mentionne pas de `PYTHONPATH` à définir.
+- **Diagnostic** : quand un script est exécuté directement
+  (`python scripts/xxx.py`), Python place le **dossier du script**
+  (`scripts/`) en tête de `sys.path`, pas la racine du repo — les imports
+  absolus (`from data_pipeline...`, `from model...`, `from backend...`)
+  échouent donc systématiquement sans configuration additionnelle. Ce bug
+  affectait aussi `scripts/ci_train.py`, invoqué tel quel (sans
+  `PYTHONPATH`) par `.github/workflows/model-ci.yml` — **le job CI réel
+  aurait donc échoué** s'il avait été exécuté sur un vrai runner GitHub
+  Actions, alors que `pytest` (qui lit `pythonpath` depuis `pytest.ini`)
+  masquait le problème partout ailleurs.
+- **Correctif** : ajout, en tête de `scripts/ingest_and_aggregate.py`,
+  `scripts/ci_train.py` et `scripts/demo_bout_en_bout.py`, d'un
+  `sys.path.insert(0, ...)` pointant explicitement vers la racine du repo,
+  avant les imports absolus. Revérifié : les 3 scripts s'exécutent
+  maintenant sans `PYTHONPATH` défini.
+- **Prévention** : pour tout script destiné à être exécuté directement
+  (pas via `pytest` ni `python -m`), toujours vérifier son exécution dans
+  un shell "propre" (sans variables d'environnement de développement
+  déjà positionnées) avant de le documenter comme commande utilisateur.
+- **Impact** : le job `train` de `model-ci.yml` (C13) n'avait, à ce stade,
+  jamais réellement été exécuté sur un vrai runner GitHub Actions (le repo
+  n'a pas encore été poussé vers GitHub) — corrigé avant toute exécution
+  CI réelle, aucun impact utilisateur.

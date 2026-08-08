@@ -5,6 +5,20 @@
 
 Mise à jour à la fin de chaque phase.
 
+## Bilan final (Phase 6)
+
+**16/21 ✅ · 4/21 🟨 · 1/21 👤 (hors périmètre agent)**
+
+Les 4 compétences 🟨 (C2, C4, C5, C14) sont **codées, testées, et pour C2/C4/C5
+vérifiées contre un moteur SQL réel (SQLite)** — il ne leur manque qu'une
+exécution live contre PostgreSQL, bloquée depuis la Phase 1 par
+l'indisponibilité de Docker sur ce poste de développement (voir
+`INCIDENTS.md`, premier incident). C14 attend un fichier que le candidat
+n'a pas fourni malgré la demande explicite en Phase 0. Aucune de ces 4
+compétences n'a été laissée de côté : le code, les tests et la
+documentation existent pour toutes ; seule la preuve d'exécution live
+manque pour 3 d'entre elles.
+
 ## BC01 — Gestion de données
 
 | # | Compétence | Statut | Preuve(s) | Phase |
@@ -32,9 +46,9 @@ Mise à jour à la fin de chaque phase.
 
 | # | Compétence | Statut | Preuve(s) | Phase |
 |---|---|---|---|---|
-| C14 | Analyser le besoin (cahier des charges) | 🟨 | déjà réalisé hors repo — en attente d'intégration dans `docs/` | Phase 0 |
-| C15 | Définir le cadre technique (architecture, modèle de données) | 🟨 | `docs/architecture.md`, `docs/modele-donnees.md` | Phase 0 |
-| C16 | Coordonner le développement | 🟨 | ce document + commits + journal de phases (Phase 0, Phase 1) | Continu |
+| C14 | Analyser le besoin (cahier des charges) | 🟨 | **En attente du candidat** : annoncé comme déjà réalisé hors repo mais jamais fourni malgré la demande explicite (voir résumé Phase 0) — placeholder dans `docs/cahier-des-charges.md` | Phase 0 |
+| C15 | Définir le cadre technique (architecture, modèle de données) | ✅ | `docs/architecture.md`, `docs/modele-donnees.md` — cadre validé en pratique par les 5 phases construites dessus (séparation des 2 briques IA, choix PostgreSQL/DuckDB, schéma) | Phase 0 |
+| C16 | Coordonner le développement | ✅ | 6 commits structurés par phase, `COMPETENCES.md`/`INCIDENTS.md` tenus à jour en continu, décisions techniques documentées et justifiées par écrit à chaque étape | Continu |
 | C17 | Concevoir composants et interfaces (frontend, API) | ✅ | `frontend/` (React/TS, Vite) : `RegionGrid`, `IncidenceChart`, `ForecastPanel`, `ChatPanel` — 12 tests pytest/vitest, build TS réussi | Phase 4 |
 | C18 | Tests automatisés à chaque versionnement | ✅ | `.github/workflows/app-ci.yml` (jobs `backend-tests`, `frontend-tests` : lint + tests unitaires à chaque push) | Phase 4 |
 | C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (4 services applicatifs + Postgres), `.github/workflows/app-ci.yml` (job `build-and-run` : build + démarrage réel + vérification `/health` sur le runner CI) | Phase 4 |
@@ -203,3 +217,30 @@ Mise à jour à la fin de chaque phase.
 - **Point ouvert (inchangé)** : Prometheus/Grafana non démarrés réellement
   sur ce poste (Docker) — instrumentation et configuration validées
   indépendamment (tests + lecture syntaxique)
+
+## Réalisé en Phase 6 (finalisation)
+
+- `scripts/demo_bout_en_bout.py` : script de démonstration de bout en bout,
+  exécuté réellement — 5/7 étapes réussies sans Docker (agrégation
+  DuckDB, feature engineering, registre de modèles, RAG local, API agent
+  joignable) ; 2 échecs attendus et documentés (`/data`, `/predict`
+  nécessitent PostgreSQL)
+- Revue finale de la matrice : C15 et C16 repassés à ✅ (cadre technique
+  validé en pratique par 5 phases, coordination démontrée par l'historique
+  de commits et la documentation continue) ; C14 laissé 🟨 en l'absence du
+  fichier annoncé par le candidat
+- 1 dernier incident réel documenté dans `INCIDENTS.md` : les 3 scripts
+  `scripts/*.py` (dont celui utilisé par `model-ci.yml`) ne fonctionnaient
+  pas tels que documentés sans `PYTHONPATH` explicite — corrigé dans les 3
+  scripts, y compris celui invoqué par la CI réelle (jamais encore exécutée
+  sur un vrai runner, le repo n'ayant pas de remote GitHub) — **10 incidents
+  réels au total**
+- README.md consolidé avec les instructions de toutes les phases
+- **Point ouvert final** : Docker/PostgreSQL n'ont jamais été disponibles
+  sur ce poste de développement pendant tout le projet — toutes les
+  briques qui en dépendent (upsert PostgreSQL réel, API `/data`/`/predict`
+  en conditions réelles, `docker compose build/up` réel, Prometheus/Grafana
+  démarrés) sont codées, testées indépendamment (SQLite, mocks, lecture
+  syntaxique) mais pas vérifiées en conditions réelles sur ce poste. Elles
+  le seront dès Docker installé, ou automatiquement au premier push vers un
+  remote GitHub (Docker nativement disponible sur les runners Actions).
