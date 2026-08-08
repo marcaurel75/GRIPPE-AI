@@ -67,6 +67,9 @@ def client(session_factory, monkeypatch):
     # le calendrier réel (DuckDB) n'est pas disponible en test : on fournit
     # une valeur neutre, seule la mécanique de l'API est testée ici.
     monkeypatch.setattr(main_module, "calendrier_part_academies_en_vacances", lambda region, annee, semaine: 0.0)
+    # schéma SQLite déjà créé ci-dessus : pas besoin de l'événement de
+    # démarrage réel (qui viserait le vrai PostgreSQL, cf. INCIDENTS.md).
+    monkeypatch.setattr(main_module, "init_postgres_schema", lambda: None)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

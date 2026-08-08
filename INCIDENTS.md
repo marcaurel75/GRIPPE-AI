@@ -130,3 +130,71 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
   hallucination a correctement refusé de répondre plutôt que d'halluciner),
   mais l'agent répondait "hors périmètre" à tort sur des questions
   légitimes tant que le correctif n'était pas appliqué.
+
+## [2026-08-08] Tests frontend (vitest) : timeout du pool "forks" par défaut
+
+- **Contexte** : première exécution de `npm run test` (frontend/, C18)
+  après mise en place de vitest.
+- **Détection** : les 5 fichiers de test échouaient tous avec
+  `[vitest-pool-runner]: Timeout waiting for worker to respond`, sans
+  qu'aucun test ne s'exécute réellement.
+- **Diagnostic** : le pool par défaut de vitest (`forks`, isolation par
+  sous-processus Node) n'arrive pas à démarrer ses workers dans cet
+  environnement de développement sandboxé (restriction probable sur la
+  création de sous-processus).
+- **Correctif** : `pool: 'threads'` explicitement dans `vite.config.ts`
+  (isolation par threads plutôt que par process) — les 12 tests passent
+  alors normalement, sans changement de comportement des tests eux-mêmes.
+- **Prévention** : si un environnement de développement/CI se révèle
+  restrictif sur les sous-processus, tester le pool `threads` en premier
+  recours pour vitest.
+- **Impact** : aucun, détecté et corrigé avant tout commit.
+
+## [2026-08-08] Build frontend : `ApiError` incompatible avec `erasableSyntaxOnly`
+
+- **Contexte** : première exécution de `npm run build` (frontend/, C18/C19)
+  après écriture du client API (`frontend/src/api/types.ts`).
+- **Détection** : `tsc -b` échoue avec `TS1294: This syntax is not allowed
+  when 'erasableSyntaxOnly' is enabled`, sur la déclaration de
+  `class ApiError` utilisant une propriété de paramètre de constructeur
+  (`constructor(message: string, public statusCode: number)`).
+- **Diagnostic** : le template Vite généré active `erasableSyntaxOnly`
+  (option TypeScript récente qui interdit toute syntaxe ayant un effet à
+  l'exécution au-delà du simple retrait des types, dont les propriétés de
+  paramètre de constructeur — cette syntaxe assigne implicitement
+  `this.statusCode`, ce n'est pas purement "erasable").
+- **Correctif** : déclaration explicite du champ `statusCode` et
+  assignation dans le corps du constructeur, au lieu du raccourci
+  `public statusCode` en paramètre.
+- **Prévention** : avec les templates TypeScript récents
+  (`erasableSyntaxOnly`), éviter les raccourcis de classe ayant un effet
+  d'exécution (propriétés de paramètre, `enum` non-const, etc.).
+- **Impact** : aucun, détecté et corrigé avant tout commit (le build
+  n'avait encore jamais réussi).
+
+## [2026-08-08] Événement de démarrage FastAPI casse 7 tests api_data
+
+- **Contexte** : ajout d'une initialisation automatique du schéma
+  PostgreSQL au démarrage de `backend/api_data/main.py` et
+  `backend/api_predict/main.py` (utile en local et pour le smoke-test
+  Docker de la CD, C19), via `@app.on_event("startup")`.
+- **Détection** : `pytest backend/api_data` échoue immédiatement sur les 7
+  tests avec `sqlalchemy.exc.OperationalError: connection to server at
+  "localhost" ... Connection refused`.
+- **Diagnostic** : `TestClient(app)` utilisé en gestionnaire de contexte
+  (`with TestClient(app) as test_client:`) déclenche réellement l'événement
+  de démarrage — qui appelait `init_postgres_schema()` ciblant le VRAI
+  moteur PostgreSQL (`data_pipeline.db.get_postgres_engine()`), non
+  remplacé par la session SQLite de test.
+- **Correctif** : `monkeypatch.setattr(main_module, "init_postgres_schema",
+  lambda: None)` dans les fixtures `client` des deux suites de tests (le
+  schéma SQLite de test est déjà créé séparément par ailleurs). Remplacement
+  de `@app.on_event` (déprécié) par un gestionnaire `lifespan` explicite à
+  cette occasion.
+- **Prévention** : tout événement de démarrage d'application touchant une
+  ressource externe réelle (base de données, service tiers) doit être
+  neutralisable explicitement dans les tests — ne pas supposer que les
+  dependency overrides FastAPI couvrent aussi le cycle de vie de l'appli.
+- **Impact** : aucun en dehors des tests (détecté avant tout commit) ; a
+  confirmé que le smoke-test de démarrage réel (utile pour la CD, C19)
+  fonctionne comme prévu quand PostgreSQL est disponible.

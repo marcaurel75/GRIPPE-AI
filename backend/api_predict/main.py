@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from contextlib import asynccontextmanager
 
 import joblib
 import pandas as pd
@@ -19,18 +20,27 @@ from sqlalchemy.orm import Session
 from backend.api_predict.auth import verifier_cle_api
 from backend.api_predict.schemas import PredictionRequest, PredictionResponse
 from data_pipeline.aggregation.weekly_regional import calendrier_part_academies_en_vacances
-from data_pipeline.db import get_postgres_session
+from data_pipeline.db import get_postgres_session, init_postgres_schema
 from data_pipeline.models import IndicateurHebdo, Prevision, Region, SemaineEpidemio
 from model import registry
 from model.features import COLONNES_FEATURES, construire_vecteur_inference, semaine_suivante
 
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_postgres_schema()
+    yield
+
+
 app = FastAPI(
     title="ÉpiScope — API de prévision",
     description="Expose le modèle XGBoost entraîné (Brique 1) : prévision de l'incidence grippe à S+1 par région.",
     version="0.1.0",
+    lifespan=lifespan,
 )
+
 
 N_SEMAINES_HISTORIQUE = 6  # >= 4 requis par construire_vecteur_inference (lags + moyenne mobile)
 

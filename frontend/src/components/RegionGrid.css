@@ -1,0 +1,31 @@
+.region-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(90px, 1fr));
+  grid-auto-rows: 48px;
+  gap: 6px;
+}
+
+.region-tuile {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f2f6fb;
+  font-size: 0.72rem;
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.region-tuile:hover {
+  background: #dce8f7;
+}
+
+.region-tuile--selectionnee {
+  background: #2f6fed;
+  color: white;
+  border-color: #2f6fed;
+  font-weight: 600;
+}

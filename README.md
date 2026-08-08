@@ -55,8 +55,9 @@ episcope/
 │   ├── api_predict/               # API exposant le modèle (C9)
 │   └── agent/                      # Agent LangGraph + RAG (C7, C8, C10)
 ├── model/                 # Entraînement, tests, monitoring (C11, C12, C13)
-├── frontend/              # Dashboard React/TS (C17)
+├── frontend/              # Dashboard React/TS : carte, courbes, prévision, chat (C17, C10)
 ├── monitoring/            # Prometheus/Grafana, alerting (C20)
+├── docker/                # Dockerfiles (backend partagé, frontend) — C19
 ├── .github/workflows/     # Pipelines CI/CD modèle et appli (C13, C18, C19)
 ├── docker-compose.yml
 ├── COMPETENCES.md         # Matrice compétence → preuve
@@ -138,9 +139,34 @@ service LLM) et [docs/demo-agent-c8.md](docs/demo-agent-c8.md) (C8, 4
 scénarios réels exécutés avec l'API Anthropic : conseil de prévention,
 donnée avec API indisponible, hors périmètre, clarification).
 
-Les instructions de lancement complet de l'application (Phase 4) seront
-ajoutées au fur et à mesure des phases, avec un script de démonstration de
-bout en bout en Phase 6.
+## Phase 4 — Application complète
+
+```bash
+# Backend : les 3 API (voir Phases 1-3)
+uvicorn backend.api_data.main:app --reload --port 8000
+uvicorn backend.api_predict.main:app --reload --port 8001
+uvicorn backend.agent.main:app --reload --port 8002
+
+# Frontend (C17) : dashboard (carte régionale, courbe d'incidence,
+# prévision, chat) — intègre les 2 briques IA (C10) via les API ci-dessus
+cd frontend
+cp .env.example .env.local   # ajuster si les API ne sont pas sur localhost
+npm install
+npm run dev                   # http://localhost:5173
+npm run lint && npm run test && npm run build   # C18
+
+# Tout démarrer via Docker (C19) — nécessite PostgreSQL peuplé et un modèle
+# entraîné au préalable (voir Phases 1 et 2)
+docker compose up -d --build
+# api_data :8000, api_predict :8001, agent :8002, frontend :3000
+```
+
+CI/CD applicatif (C18/C19) : voir `.github/workflows/app-ci.yml` — tests
+backend + lint/tests/build frontend à chaque push, puis build des images
+Docker et démarrage réel local avec vérification `/health` (job `build-and-run`).
+
+Les instructions du script de démonstration de bout en bout complet seront
+ajoutées en Phase 6.
 
 ## Avancement et preuves
 

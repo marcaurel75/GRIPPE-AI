@@ -7,19 +7,32 @@ personnelle (voir docs/rgpd.md).
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.api_data.auth import verifier_cle_api
 from backend.api_data.schemas import IndicateurHebdoOut, PageIndicateurHebdo, RegionOut
-from data_pipeline.db import get_postgres_session
+from data_pipeline.db import get_postgres_session, init_postgres_schema
 from data_pipeline.models import IndicateurHebdo, Region, SemaineEpidemio
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Idempotent : crée les tables si absentes et amorce le référentiel des
+    # régions (data_pipeline.db.init_postgres_schema). Utile en développement
+    # comme au démarrage d'un conteneur (C19) sur une base neuve.
+    init_postgres_schema()
+    yield
+
 
 app = FastAPI(
     title="ÉpiScope — API du jeu de données",
     description="Indicateurs hebdomadaires régionaux : incidence Sentinelles x urgences/SOS Médecins x météo x calendrier scolaire.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 

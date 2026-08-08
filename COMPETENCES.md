@@ -23,7 +23,7 @@ Mise à jour à la fin de chaque phase.
 | C7 | Identifier un service IA (LLM) adapté au besoin | ✅ | `docs/choix-llm.md` — comparatif documenté (Claude/GPT/Mistral/open-weight), choix Anthropic Claude justifié | Phase 3 |
 | C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
 | C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
-| C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ⬜ | `frontend/` (chat) + `backend/agent/` branché sur `/data` et `/predict` | Phase 4 |
+| C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ✅ | `backend/agent/main.py` (API `/agent/chat`, testée réellement en HTTP) + `frontend/src/components/{ForecastPanel,ChatPanel}.tsx` (appellent `/predict` et `/agent/chat`) | Phase 4 |
 | C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) — rapport réel généré sur données réelles (drift détecté : 50% des features, transition saisonnière hiver→été) ; scénario de dérive actif Phase 5 | Phase 2 / Phase 5 |
 | C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ✅ | `model/tests/` — 15 tests pytest (anti-fuite, split temporel strict, gate de non-régression, qualité des données) | Phase 2 |
 | C13 | CI/CD du modèle (train → eval → registry → deploy) | ✅ | `.github/workflows/model-ci.yml` (jobs test + train), `model/registry.py`, `scripts/ci_train.py` — exécuté réellement en local (entraînement réel, promotion réussie) | Phase 2 |
@@ -35,9 +35,9 @@ Mise à jour à la fin de chaque phase.
 | C14 | Analyser le besoin (cahier des charges) | 🟨 | déjà réalisé hors repo — en attente d'intégration dans `docs/` | Phase 0 |
 | C15 | Définir le cadre technique (architecture, modèle de données) | 🟨 | `docs/architecture.md`, `docs/modele-donnees.md` | Phase 0 |
 | C16 | Coordonner le développement | 🟨 | ce document + commits + journal de phases (Phase 0, Phase 1) | Continu |
-| C17 | Concevoir composants et interfaces (frontend, API) | ⬜ | `frontend/` (dashboard) | Phase 4 |
-| C18 | Tests automatisés à chaque versionnement | ⬜ | `.github/workflows/app-ci.yml` (lint + tests) | Phase 4 |
-| C19 | CD de l'application (build Docker → run local) | ⬜ | `.github/workflows/app-ci.yml` + `docker-compose.yml` | Phase 4 |
+| C17 | Concevoir composants et interfaces (frontend, API) | ✅ | `frontend/` (React/TS, Vite) : `RegionGrid`, `IncidenceChart`, `ForecastPanel`, `ChatPanel` — 12 tests pytest/vitest, build TS réussi | Phase 4 |
+| C18 | Tests automatisés à chaque versionnement | ✅ | `.github/workflows/app-ci.yml` (jobs `backend-tests`, `frontend-tests` : lint + tests unitaires à chaque push) | Phase 4 |
+| C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (4 services applicatifs + Postgres), `.github/workflows/app-ci.yml` (job `build-and-run` : build + démarrage réel + vérification `/health` sur le runner CI) | Phase 4 |
 | C20 | Surveiller l'application en production (supervision, alerting) | ⬜ | `monitoring/` (Prometheus/Grafana) + healthchecks | Phase 5 |
 | C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 2 incidents réels documentés (Docker/PostgreSQL indisponibles ; bug de division entière DuckDB dans une requête C2) | Continu |
 
@@ -146,3 +146,34 @@ Mise à jour à la fin de chaque phase.
   Docker) pour un scénario "données"/"prévision" bout-en-bout complet — déjà
   démontré en dégradation propre (scénario 2), sera revérifié en conditions
   normales dès Docker installé
+
+## Réalisé en Phase 4 (C10, C17, C18, C19)
+
+- `backend/agent/main.py` : API `/agent/chat` (C10), testée réellement en
+  HTTP (uvicorn + curl) avec l'API Anthropic — routage, RAG et réponse
+  fidèle aux fiches obtenus de bout en bout via HTTP
+- `frontend/` (React 19 + TypeScript + Vite) : `RegionGrid` (carte
+  régionale simplifiée, 13 régions), `IncidenceChart` (Recharts, données
+  réelles via `/data`), `ForecastPanel` (appelle `/predict`, C10),
+  `ChatPanel` (appelle `/agent/chat`, C10, affiche le journal de routage)
+- `frontend/src/api/client.ts` : client HTTP typé vers les 3 API réelles
+- 12 tests vitest (React Testing Library, fetch mocké) : sélection de
+  région, affichage/erreurs des graphiques, prévision (succès et 503),
+  chat, construction correcte des requêtes API
+- `docker/backend.Dockerfile` (image partagée api_data/api_predict/agent),
+  `docker/frontend.Dockerfile` (multi-stage Vite build + serveur statique),
+  `docker-compose.yml` étendu (4 services applicatifs + Postgres, volumes
+  pour le modèle/DuckDB)
+- `.github/workflows/app-ci.yml` (C18/C19) : jobs `backend-tests` (pytest,
+  aucun réseau), `frontend-tests` (lint + vitest + build), `build-and-run`
+  (`docker compose build` puis `up` réel + vérification `/health` sur le
+  runner CI, `docker compose down` en nettoyage)
+- 3 nouveaux incidents réels documentés dans `INCIDENTS.md` : timeout du
+  pool de tests vitest par défaut, erreur de compilation TS
+  (`erasableSyntaxOnly`), événement de démarrage FastAPI cassant les tests
+  api_data par appel réel à PostgreSQL (corrigé, migration vers `lifespan`)
+- **Point ouvert (inchangé)** : `docker compose build`/`up` réels sur ce
+  poste en attente de Docker — validés par lecture (YAML syntaxiquement
+  correct) et seront exécutés pour de vrai dès Docker installé, ou via
+  `app-ci.yml` sur un vrai runner GitHub Actions (Docker déjà disponible
+  nativement là-bas)

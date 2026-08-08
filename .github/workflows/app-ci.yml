@@ -1,0 +1,86 @@
+name: App CI/CD
+
+# Pipeline CI/CD de l'APPLICATION (C18, C19), distinct du pipeline modèle
+# (.github/workflows/model-ci.yml, C13) — cf. docs/architecture.md §3.
+#
+# - `backend-tests` (C18)  : tests unitaires/intégration des 3 API (aucun
+#                            appel réseau/PostgreSQL réel — tout est mocké,
+#                            cf. backend/*/tests/)
+# - `frontend-tests` (C18) : lint + tests unitaires + build TypeScript
+# - `build-and-run` (C19)  : construit les images Docker (docker compose
+#                            build) puis démarre réellement la stack en
+#                            local sur le runner CI (docker compose up) et
+#                            vérifie les endpoints /health — "build Docker
+#                            → run local", cohérent avec le déploiement
+#                            100% local du projet (pas de push vers un
+#                            registre distant)
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: pytest backend -q
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+
+  build-and-run:
+    needs: [backend-tests, frontend-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Préparer un .env minimal pour la CI (secrets non sensibles, stack éphémère)
+        run: |
+          cat > .env <<EOF
+          POSTGRES_USER=episcope
+          POSTGRES_PASSWORD=ci-only-password
+          POSTGRES_DB=episcope
+          POSTGRES_HOST=postgres
+          POSTGRES_PORT=5432
+          DUCKDB_PATH=./data_pipeline/episcope.duckdb
+          API_SECRET_KEY=ci-only-key
+          EOF
+
+      - name: docker compose build (C19)
+        run: docker compose build postgres api_data frontend
+
+      - name: docker compose up -d (run local, C19)
+        run: docker compose up -d postgres api_data
+
+      - name: Attendre et vérifier /health de api_data
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8000/health; then exit 0; fi
+            sleep 3
+          done
+          echo "api_data n'a jamais répondu" && exit 1
+
+      - name: docker compose down
+        if: always()
+        run: docker compose down -v

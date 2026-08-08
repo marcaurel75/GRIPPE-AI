@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.api_data import main as main_module
 from backend.api_data.main import app, get_session
 from data_pipeline import config
 from data_pipeline.models import Base, IndicateurHebdo, Region, SemaineEpidemio
@@ -21,7 +22,7 @@ def session_factory():
 
 
 @pytest.fixture()
-def client(session_factory):
+def client(session_factory, monkeypatch):
     def _get_session_override():
         session = session_factory()
         try:
@@ -30,6 +31,10 @@ def client(session_factory):
             session.close()
 
     app.dependency_overrides[get_session] = _get_session_override
+    # Le vrai PostgreSQL n'est pas disponible en test : le schéma SQLite est
+    # déjà créé ci-dessus (session_factory), pas besoin de l'événement de
+    # démarrage réel (qui viserait le vrai PostgreSQL, cf. INCIDENTS.md).
+    monkeypatch.setattr(main_module, "init_postgres_schema", lambda: None)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

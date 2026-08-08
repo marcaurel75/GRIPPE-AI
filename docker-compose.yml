@@ -1,7 +1,10 @@
-# Déploiement local ÉpiScope.
-# Phase 0 : seul PostgreSQL est démarré (socle BDD requis pour la Phase 1 - C4).
-# Les services API, frontend, monitoring (Prometheus/Grafana) seront ajoutés
-# aux phases correspondantes (Phase 2, 4, 5) pour respecter l'avancement par phase.
+# Déploiement local ÉpiScope (Phase 4, C19).
+#
+# Prérequis avant `docker compose up` : PostgreSQL doit avoir été peuplé
+# (`python scripts/ingest_and_aggregate.py`) et un modèle entraîné
+# (`python -m model.train`) pour que api_predict/agent aient des données —
+# ces deux répertoires sont montés en volume plutôt que copiés dans les
+# images (ce sont des données/artefacts générés, pas du code, cf. .gitignore).
 
 services:
   postgres:
@@ -21,6 +24,74 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  api_data:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: episcope-api-data
+    command: ["uvicorn", "backend.api_data.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api_predict:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: episcope-api-predict
+    command: ["uvicorn", "backend.api_predict.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./model/artifacts:/app/model/artifacts
+      - ./data_pipeline/episcope.duckdb:/app/data_pipeline/episcope.duckdb:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agent:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: episcope-agent
+    command: ["uvicorn", "backend.agent.main:app", "--host", "0.0.0.0", "--port", "8002"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      API_DATA_URL: http://api_data:8000
+      API_PREDICT_URL: http://api_predict:8001
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./data_pipeline/episcope.duckdb:/app/data_pipeline/episcope.duckdb:ro
+    depends_on:
+      - api_data
+      - api_predict
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    container_name: episcope-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api_data
+      - api_predict
+      - agent
 
 volumes:
   episcope_pgdata:
