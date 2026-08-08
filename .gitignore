@@ -30,6 +30,9 @@ model/artifacts/
 *.joblib
 mlruns/
 
+# Monitoring (rapports générés, régénérables via monitoring/drift_report.py)
+monitoring/rapports/
+
 # Divers
 .DS_Store
 *.log

@@ -94,9 +94,38 @@ uvicorn backend.api_data.main:app --reload
 pytest
 ```
 
-Les instructions d'entraînement (Phase 2), d'agent (Phase 3) et de lancement
-complet de l'application (Phase 4) seront ajoutées au fur et à mesure des
-phases, avec un script de démonstration de bout en bout en Phase 6.
+## Phase 2 — Modèle
+
+```bash
+# Entraînement (feature engineering + split temporel strict + XGBoost),
+# versionné dans le registre local (C9 support, C13)
+python -m model.train
+
+# API de prévision (C9) — nécessite un modèle en production (voir ci-dessus)
+uvicorn backend.api_predict.main:app --reload --port 8001
+
+# Monitoring : rapport de dérive + RMSE/MAPE (C11), génère un HTML dans monitoring/rapports/
+python -m monitoring.drift_report
+
+# Tests (inclut model/tests : anti-fuite, split temporel, gate de non-régression, qualité des données — C12)
+pytest
+
+# CI/CD modèle (C13) : voir .github/workflows/model-ci.yml
+# — job "test" : tests unitaires, aucun appel réseau
+# — job "train" : ingestion à périmètre réduit + entraînement réel (scripts/ci_train.py),
+#   publication de l'artefact modèle
+```
+
+**Limite connue** : la météo n'est pour l'instant ingérée que sur la période
+récente (`latest-2025-2026`, voir `data_pipeline/ingestion/meteo_france.py`).
+Le modèle entraîné sur ce périmètre n'a donc qu'~1,5 an d'historique complet
+(incidence × météo × calendrier), ce qui limite sa capacité à généraliser
+d'une saison à l'autre — un backfill météo complet (`previous-1950-2024`)
+est nécessaire avant un entraînement de qualité production (cf. `INCIDENTS.md`).
+
+Les instructions d'agent (Phase 3) et de lancement complet de l'application
+(Phase 4) seront ajoutées au fur et à mesure des phases, avec un script de
+démonstration de bout en bout en Phase 6.
 
 ## Avancement et preuves
 

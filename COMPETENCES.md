@@ -22,11 +22,11 @@ Mise à jour à la fin de chaque phase.
 | C6 | Veille technologique en IA | 👤 | À produire par le candidat, hors périmètre de cet agent | — |
 | C7 | Identifier un service IA (LLM) adapté au besoin | ⬜ | `docs/choix-llm.md` (comparatif documenté) | Phase 3 |
 | C8 | Paramétrer le service IA (agent, prompts, RAG) | ⬜ | `backend/agent/` + prompt système + config | Phase 3 |
-| C9 | API exposant NOTRE modèle entraîné | ⬜ | `backend/api_predict/` + tests | Phase 2 |
+| C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
 | C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ⬜ | `frontend/` (chat) + `backend/agent/` branché sur `/data` et `/predict` | Phase 4 |
-| C11 | Monitorer le modèle (drift, RMSE/MAPE) | ⬜ | `monitoring/` (Evidently) + scénario de dérive documenté | Phase 2 / Phase 5 |
-| C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ⬜ | `model/tests/` (pytest) | Phase 2 |
-| C13 | CI/CD du modèle (train → eval → registry → deploy) | ⬜ | `.github/workflows/model-ci.yml` | Phase 2 |
+| C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) — rapport réel généré sur données réelles (drift détecté : 50% des features, transition saisonnière hiver→été) ; scénario de dérive actif Phase 5 | Phase 2 / Phase 5 |
+| C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ✅ | `model/tests/` — 15 tests pytest (anti-fuite, split temporel strict, gate de non-régression, qualité des données) | Phase 2 |
+| C13 | CI/CD du modèle (train → eval → registry → deploy) | ✅ | `.github/workflows/model-ci.yml` (jobs test + train), `model/registry.py`, `scripts/ci_train.py` — exécuté réellement en local (entraînement réel, promotion réussie) | Phase 2 |
 
 ## BC03 — Cycle de développement de l'application
 
@@ -73,3 +73,37 @@ Mise à jour à la fin de chaque phase.
   Phase 1 (voir `INCIDENTS.md`) — le code et les tests sont prêts, l'exécution
   réelle de l'upsert PostgreSQL et de l'API contre PostgreSQL reste à faire dès
   Docker installé (`scripts/ingest_and_aggregate.py` + `uvicorn backend.api_data.main:app`)
+
+## Réalisé en Phase 2 (C9, C11, C12, C13)
+
+- `model/features.py` : feature engineering (lags, moyenne mobile, météo,
+  calendrier de la semaine cible connu à l'avance) — garde-fou anti-fuite
+  testé (`model/tests/test_features.py`)
+- `model/train.py`, `model/registry.py` : split temporel STRICT, entraînement
+  XGBoost, gate de non-régression (bat la baseline persistance + ne dégrade
+  pas de plus de 5% la version en production), registre local versionné
+- Entraînement réel exécuté sur les données de la Phase 1 (30 059 lignes
+  agrégées) : le modèle n'a pas battu la baseline sur cette fenêtre de test
+  (creux saisonnier estival, historique météo limité à ~1,5 an) — le gate a
+  correctement refusé la promotion, preuve que C12/C13 fonctionnent
+- `model/evaluate.py` : RMSE, MAE, MAPE (avec gestion des cibles nulles)
+- `model/tests/` : 15 tests pytest (anti-fuite, split temporel non-aléatoire
+  et reproductible, gate de non-régression testé dans les deux sens, qualité
+  des données)
+- `backend/api_predict/` : API `/predict` (C9), écrit dans la table
+  `Prevision` ; 7 tests pytest (auth, région inconnue, historique
+  insuffisant, absence de modèle en production, prévision réussie,
+  idempotence)
+- `monitoring/drift_report.py` : rapport Evidently (data drift +
+  performance de régression) réellement généré sur les données Phase 1
+- `.github/workflows/model-ci.yml`, `scripts/ci_train.py` : pipeline CI/CD
+  du modèle — job `test` (aucun réseau) + job `train` (ingestion à périmètre
+  réduit + entraînement réel), exécuté et validé en local
+- 2 nouveaux incidents réels documentés dans `INCIDENTS.md` (test `/predict`
+  faussement positif par état de registre partagé ; cf. aussi le point
+  ouvert Postgres, toujours valable)
+- **Point ouvert (inchangé)** : exécution live de `/predict` contre
+  PostgreSQL en attente de Docker. **Limite connue** : backfill météo
+  partiel (période récente uniquement) — un entraînement de qualité
+  production nécessite le backfill complet (`previous-1950-2024`), plus
+  coûteux en temps (voir `README.md`, section Phase 2)

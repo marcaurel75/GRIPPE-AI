@@ -1,0 +1,64 @@
+name: Model CI/CD
+
+# Pipeline CI/CD du MODÈLE (C13), distinct du pipeline applicatif
+# (.github/workflows/app-ci.yml, Phase 4) : cycle de vie différent
+# (entraînement périodique vs build/déploiement à chaque push), cf.
+# docs/architecture.md §3.
+#
+# - `test`   : tests unitaires du modèle (C12), aucun appel réseau — feature
+#              engineering, split temporel, gate de non-régression, qualité
+#              des données (données synthétiques, cf. model/tests/).
+# - `train`  : entraînement RÉEL (ingestion à périmètre réduit + XGBoost),
+#              seulement sur push vers master / déclenchement manuel /
+#              planifié — pas sur chaque pull request, pour ne pas
+#              solliciter les API publiques à chaque review. Publie
+#              l'artefact modèle (registry → "deploy" = artefact GitHub
+#              Actions téléchargeable, cohérent avec le déploiement 100%
+#              local du projet, cf. docs/architecture.md §5).
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "model/**"
+      - "data_pipeline/**"
+      - "requirements.txt"
+      - ".github/workflows/model-ci.yml"
+  pull_request:
+    paths:
+      - "model/**"
+      - "data_pipeline/**"
+  schedule:
+    - cron: "0 6 * * 1" # hebdomadaire, lundi 06h00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Tests du modèle (C12) — aucun appel réseau (mocks/données synthétiques)
+        run: pytest model data_pipeline -q
+
+  train:
+    needs: test
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Ingestion (périmètre réduit) + entraînement + évaluation
+        run: python scripts/ci_train.py
+      - name: Publication de l'artefact modèle (registry → deploy)
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifacts-${{ github.run_id }}
+          path: model/artifacts/
+          retention-days: 30

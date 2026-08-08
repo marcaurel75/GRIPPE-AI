@@ -72,3 +72,28 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
   correcte, ce qui est désormais systématique via `run_query.py`.
 - **Impact** : bug détecté et corrigé avant tout usage en aval (API, futur
   dashboard) ; aucune donnée erronée n'a été exposée.
+
+## [2026-08-08] Test `/predict` faussement positif à cause de l'état réel du registre local
+
+- **Contexte** : `backend/api_predict/tests/test_api_predict.py::test_predict_sans_modele_en_production`
+  (C9/C12), censé vérifier qu'un appel à `/predict` sans modèle en
+  production renvoie `503`.
+- **Détection** : `pytest` en échec après l'entraînement réel de plusieurs
+  versions du modèle (`model/train.py`, `scripts/ci_train.py`) — le test
+  recevait `200` au lieu de `503`.
+- **Diagnostic** : ce test n'utilisait pas le fixture `registre_temporaire`
+  (registre isolé dans un `tmp_path`), contrairement aux autres tests du
+  même fichier. Il lisait donc le **vrai** `model/artifacts/registry.json`
+  du poste de développement, qui contenait déjà une version promue en
+  production suite aux entraînements réels effectués pendant la Phase 2 —
+  rendant l'hypothèse du test ("registre vide") fausse dans cet
+  environnement précis.
+- **Correctif** : ajout du fixture `registre_temporaire` à ce test, comme
+  aux autres (`backend/api_predict/tests/test_api_predict.py`).
+- **Prévention** : tout test touchant un état global mutable partagé avec
+  l'environnement réel (ici, un registre de modèles écrit sur disque) doit
+  explicitement isoler cet état (fixture dédiée), jamais supposer un état
+  initial "propre" par défaut.
+- **Impact** : aucun — détecté avant tout commit, corrigé immédiatement,
+  aucune régression fonctionnelle réelle (l'API se comportait correctement,
+  seul le test était mal isolé).

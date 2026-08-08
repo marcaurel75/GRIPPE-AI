@@ -221,6 +221,27 @@ def upsert_postgres(df: pd.DataFrame) -> int:
     return n
 
 
+def calendrier_part_academies_en_vacances(region_code_insee: str, annee: int, numero_semaine_iso: int) -> float | None:
+    """Interrogation ponctuelle (hors traitement batch) : utilisée par l'API
+    `/predict` (C9) pour connaître, au moment de l'inférence, la proportion
+    d'académies de la région en vacances lors de la semaine CIBLE (S+1) —
+    une information connue à l'avance (calendrier scolaire publié plusieurs
+    mois avant), contrairement à la météo ou l'incidence de cette semaine,
+    qui elles ne sont pas encore observées. `indicateur_hebdo` (PostgreSQL)
+    ne contient pas encore de ligne pour une semaine future : on interroge
+    donc directement DuckDB (source de vérité du calendrier)."""
+    con = get_duckdb_connection()
+    try:
+        grille = pd.DataFrame([{"region_code_insee": region_code_insee, "annee": annee, "numero_semaine_iso": numero_semaine_iso}])
+        resultat = _load_calendrier(con, grille)
+        if resultat.empty:
+            return None
+        valeur = resultat.iloc[0]["part_academies_en_vacances"]
+        return None if pd.isna(valeur) else float(valeur)
+    finally:
+        con.close()
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     resultat = build_indicateur_hebdo()

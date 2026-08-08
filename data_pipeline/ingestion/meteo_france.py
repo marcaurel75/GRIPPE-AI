@@ -62,7 +62,11 @@ def _download_csv(dept_code_fichier: str, periode: str, groupe: str) -> pd.DataF
         return None
 
 
-def ingest(periodes: list[str] | None = None) -> IngestionResult:
+def ingest(periodes: list[str] | None = None, departements: list[str] | None = None) -> IngestionResult:
+    """`departements` : sous-ensemble optionnel de codes INSEE à ingérer
+    (ex : ["75", "13"]). Sert à limiter le volume pour une exécution rapide
+    (CI, cf. .github/workflows/model-ci.yml) ; par défaut, les 96
+    départements métropolitains sont traités."""
     periodes = periodes or ["latest-2025-2026"]
     con = get_duckdb_connection()
     total = 0
@@ -70,6 +74,8 @@ def ingest(periodes: list[str] | None = None) -> IngestionResult:
     departements_en_echec: list[str] = []
     try:
         deps = _departements_regions()
+        if departements:
+            deps = [d for d in deps if d["code_insee"] in set(departements)]
         # dédoublonne les codes de fichier à télécharger (2A/2B -> un seul fichier "20")
         codes_fichier_par_region: dict[str, list[dict]] = {}
         for d in deps:
