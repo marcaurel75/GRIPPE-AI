@@ -7,7 +7,7 @@ Mise à jour à la fin de chaque phase.
 
 ## Bilan final (Phase 6)
 
-**16/21 ✅ · 4/21 🟨 · 1/21 👤 (hors périmètre agent)**
+**17/21 ✅ · 4/21 🟨**
 
 Les 4 compétences 🟨 (C2, C4, C5, C14) sont **codées, testées, et pour C2/C4/C5
 vérifiées contre un moteur SQL réel (SQLite)** — il ne leur manque qu'une
@@ -18,6 +18,10 @@ n'a pas fourni malgré la demande explicite en Phase 0. Aucune de ces 4
 compétences n'a été laissée de côté : le code, les tests et la
 documentation existent pour toutes ; seule la preuve d'exécution live
 manque pour 3 d'entre elles.
+
+C6 (veille), initialement écartée du périmètre de cet agent sur consigne
+explicite du candidat en début de projet, a finalement été traitée sur
+demande ultérieure du candidat (voir `docs/veille.md`).
 
 ## BC01 — Gestion de données
 
@@ -33,7 +37,7 @@ manque pour 3 d'entre elles.
 
 | # | Compétence | Statut | Preuve(s) | Phase |
 |---|---|---|---|---|
-| C6 | Veille technologique en IA | 👤 | À produire par le candidat, hors périmètre de cet agent | — |
+| C6 | Veille technologique en IA | ✅ | `docs/veille.md` — 5 sujets (agents LangGraph, forecasting épidémio, monitoring ML, réglementation IA santé, suivi du choix LLM), sources réelles datées, avec impact explicite sur les décisions du projet | — |
 | C7 | Identifier un service IA (LLM) adapté au besoin | ✅ | `docs/choix-llm.md` — comparatif documenté (Claude/GPT/Mistral/open-weight), choix Anthropic Claude justifié | Phase 3 |
 | C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
 | C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
@@ -244,3 +248,20 @@ manque pour 3 d'entre elles.
   syntaxique) mais pas vérifiées en conditions réelles sur ce poste. Elles
   le seront dès Docker installé, ou automatiquement au premier push vers un
   remote GitHub (Docker nativement disponible sur les runners Actions).
+
+## Réalisé pour C6 (sur demande explicite du candidat, hors plan de phases initial)
+
+- `docs/veille.md` : veille ciblée sur 5 sujets directement mobilisés par le
+  projet — architecture d'agents LangGraph (bonnes pratiques 2026),
+  prévision épidémiologique (XGBoost vs deep learning), monitoring ML
+  (Evidently et écosystème), cadre réglementaire IA santé (AI Act,
+  guide HAS/CNIL février 2026), suivi du choix Claude vs GPT (C7)
+- Chaque source (recherche web réelle, 2026) est reliée explicitement à une
+  décision ou une limite déjà documentée dans le projet (ex : la
+  littérature confirme que XGBoost est un choix défendable pour ce cas
+  d'usage ; le guide HAS/CNIL ne s'applique pas à ÉpiScope — projet non
+  déployé, commanditaire fictif — mais ses principes de minimisation sont
+  déjà respectés par `docs/rgpd.md`)
+- Assume explicitement ses limites : veille ponctuelle datée
+  (2026-08-09), pas un dispositif continu — canaux à suivre pour
+  poursuivre indiqués en fin de document
