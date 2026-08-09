@@ -34,6 +34,7 @@ def ingest() -> IngestionResult:
     con = get_duckdb_connection()
     total = 0
     try:
+        con.execute("DELETE FROM raw_urgences_spf")  # rafraîchissement complet, cf. sentinelles.py
         for pathologie, dataset_id in DATASETS.items():
             try:
                 records_url = f"{BASE_URL}/{dataset_id}/records"

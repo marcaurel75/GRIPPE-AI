@@ -5,19 +5,23 @@
 
 Mise à jour à la fin de chaque phase.
 
-## Bilan final (Phase 6)
+## Bilan final (mise à jour post-Docker)
 
-**17/21 ✅ · 4/21 🟨**
+**20/21 ✅ · 1/21 🟨**
 
-Les 4 compétences 🟨 (C2, C4, C5, C14) sont **codées, testées, et pour C2/C4/C5
-vérifiées contre un moteur SQL réel (SQLite)** — il ne leur manque qu'une
-exécution live contre PostgreSQL, bloquée depuis la Phase 1 par
-l'indisponibilité de Docker sur ce poste de développement (voir
-`INCIDENTS.md`, premier incident). C14 attend un fichier que le candidat
-n'a pas fourni malgré la demande explicite en Phase 0. Aucune de ces 4
-compétences n'a été laissée de côté : le code, les tests et la
-documentation existent pour toutes ; seule la preuve d'exécution live
-manque pour 3 d'entre elles.
+Docker/PostgreSQL, indisponibles sur ce poste pendant les Phases 1 à 6
+(WSL2 non installé), ont été installés en cours de projet à la demande du
+candidat. Toutes les preuves jusque-là partielles (C2, C4, C5, et la
+vérification live de C9) ont été refaites en conditions réelles : voir
+« Réalisé après installation de Docker » ci-dessous — 4 nouveaux incidents
+réels y ont été détectés et corrigés (ingestion non idempotente, délai de
+publication Sentinelles cassant `/predict`, absence de CORS bloquant le
+dashboard réel).
+
+Il ne reste que **C14** (cahier des charges) : le candidat l'a annoncé
+comme déjà réalisé hors repo dès le lancement du projet, mais ne l'a
+jamais transmis malgré la demande explicite en Phase 0 — `docs/cahier-des-charges.md`
+reste un placeholder en attente de ce fichier.
 
 C6 (veille), initialement écartée du périmètre de cet agent sur consigne
 explicite du candidat en début de projet, a finalement été traitée sur
@@ -28,10 +32,10 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 | # | Compétence | Statut | Preuve(s) | Phase |
 |---|---|---|---|---|
 | C1 | Extraction automatisée de données (Sentinelles, urgences SPF, Météo-France, calendrier scolaire) | ✅ | `data_pipeline/ingestion/` — 4 sources exécutées réellement : Sentinelles 56 849 lignes, SPF ODISSÉ 18 576, calendrier scolaire 1 287, Météo-France 1 145 415 (96 départements) | Phase 1 |
-| C2 | Requêtage SQL (PostgreSQL) et big data (DuckDB) sur séries longues | 🟨 | `data_pipeline/queries/` — 3 requêtes DuckDB exécutées avec succès sur données réelles (28 327 à 1,1M lignes) ; 3 requêtes PostgreSQL écrites et testées logiquement, exécution réelle en attente de PostgreSQL (voir `INCIDENTS.md`) | Phase 1 |
+| C2 | Requêtage SQL (PostgreSQL) et big data (DuckDB) sur séries longues | ✅ | `data_pipeline/queries/` — 3 requêtes PostgreSQL **et** 3 requêtes DuckDB exécutées réellement contre des données réelles (28 340 lignes Postgres 1984-2026, jusqu'à 1,1M lignes DuckDB) | Phase 1 |
 | C3 | Agrégation multi-sources (temporelle hebdo, géographique régionale : incidence × météo × calendrier) | ✅ | `data_pipeline/aggregation/weekly_regional.py` — exécuté sur données réelles : 30 059 lignes (région × semaine) ; tests pytest sur cas synthétique (proportion académies en vacances, moyennes météo) | Phase 1 |
-| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | 🟨 | `data_pipeline/models.py` (schéma SQLAlchemy) + `docs/rgpd.md` ; création réelle des tables PostgreSQL en attente de Docker (voir `INCIDENTS.md`) | Phase 1 |
-| C5 | API exposant le jeu de données (paginée, authentifiée) | 🟨 | `backend/api_data/` — 9 tests pytest (auth, pagination, filtre région) passent contre un moteur SQL réel (SQLite) ; vérification contre PostgreSQL/uvicorn en conditions réelles en attente de Docker | Phase 1 |
+| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | ✅ | `data_pipeline/models.py` (schéma SQLAlchemy) + `docs/rgpd.md` ; tables créées et peuplées réellement sur PostgreSQL 16 (28 340 lignes `indicateur_hebdo`, 13 régions) | Phase 1 |
+| C5 | API exposant le jeu de données (paginée, authentifiée) | ✅ | `backend/api_data/` — 9 tests pytest (SQLite) + **exécution réelle** (uvicorn + PostgreSQL) : pagination, filtre région, rejet 401/422 sans clé, tous vérifiés en HTTP réel | Phase 1 |
 
 ## BC02 — Intelligence artificielle
 
@@ -40,7 +44,7 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 | C6 | Veille technologique en IA | ✅ | `docs/veille.md` — 5 sujets (agents LangGraph, forecasting épidémio, monitoring ML, réglementation IA santé, suivi du choix LLM), sources réelles datées, avec impact explicite sur les décisions du projet | — |
 | C7 | Identifier un service IA (LLM) adapté au besoin | ✅ | `docs/choix-llm.md` — comparatif documenté (Claude/GPT/Mistral/open-weight), choix Anthropic Claude justifié | Phase 3 |
 | C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
-| C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 7 tests pytest ; exécution live contre PostgreSQL en attente de Docker | Phase 2 |
+| C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 8 tests pytest + **exécution réelle** contre PostgreSQL (prévision Bretagne 2026-S32 : 34,0 [25,4-42,6], persistée en base) | Phase 2 |
 | C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ✅ | `backend/agent/main.py` (API `/agent/chat`, testée réellement en HTTP) + `frontend/src/components/{ForecastPanel,ChatPanel}.tsx` (appellent `/predict` et `/agent/chat`) | Phase 4 |
 | C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) + `monitoring/scenario_derive_episode_atypique.py` — scénario d'épidémie précoce exécuté réellement (`docs/demo-derive-c11.md`) : dérive détectée (50% des features), RMSE ×36 par rapport aux conditions normales | Phase 2 / Phase 5 |
 | C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ✅ | `model/tests/` — 15 tests pytest (anti-fuite, split temporel strict, gate de non-régression, qualité des données) | Phase 2 |
@@ -55,9 +59,9 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 | C16 | Coordonner le développement | ✅ | 6 commits structurés par phase, `COMPETENCES.md`/`INCIDENTS.md` tenus à jour en continu, décisions techniques documentées et justifiées par écrit à chaque étape | Continu |
 | C17 | Concevoir composants et interfaces (frontend, API) | ✅ | `frontend/` (React/TS, Vite) : `RegionGrid`, `IncidenceChart`, `ForecastPanel`, `ChatPanel` — 12 tests pytest/vitest, build TS réussi | Phase 4 |
 | C18 | Tests automatisés à chaque versionnement | ✅ | `.github/workflows/app-ci.yml` (jobs `backend-tests`, `frontend-tests` : lint + tests unitaires à chaque push) | Phase 4 |
-| C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (4 services applicatifs + Postgres), `.github/workflows/app-ci.yml` (job `build-and-run` : build + démarrage réel + vérification `/health` sur le runner CI) | Phase 4 |
+| C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (5 services applicatifs + Postgres + Prometheus + Grafana) — **`docker compose build` + `up` exécutés réellement**, 7/7 conteneurs `healthy`/`Up` ; `.github/workflows/app-ci.yml` (job `build-and-run`) | Phase 4 |
 | C20 | Surveiller l'application en production (supervision, alerting) | ✅ | Les 3 API instrumentées (`prometheus-fastapi-instrumentator`, `/metrics` vérifié réellement) ; `monitoring/prometheus/` (scrape + 3 règles d'alerte), `monitoring/grafana/` (dashboard provisionné, 5 panneaux) ; healthchecks Docker sur les 5 services applicatifs | Phase 5 |
-| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 9 incidents réels documentés ; `docs/runbook-incident.md` (procédure + exemple concret ancré dans un incident réel du projet) | Continu |
+| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 13 incidents réels documentés ; `docs/runbook-incident.md` (procédure + exemple concret ancré dans un incident réel du projet) | Continu |
 
 ---
 
@@ -265,3 +269,65 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 - Assume explicitement ses limites : veille ponctuelle datée
   (2026-08-09), pas un dispositif continu — canaux à suivre pour
   poursuivre indiqués en fin de document
+
+## Réalisé après installation de Docker (C2, C4, C5, C9 en conditions réelles ; C19 complet)
+
+WSL2 puis Docker Desktop installés en cours de projet à la demande du
+candidat (voir résumé de session). Toutes les briques jusque-là bloquées
+par l'indisponibilité de PostgreSQL ont été vérifiées en conditions
+réelles :
+
+- **C4** : `docker compose up -d postgres`, puis agrégation + upsert réel
+  depuis DuckDB (déjà ingéré en Phase 1) vers PostgreSQL — **28 340 lignes**
+  `indicateur_hebdo` réparties sur les 13 régions (2 180 semaines chacune,
+  1984-2026), vérifiées par requête SQL directe dans le conteneur
+- **C2** : les 3 requêtes PostgreSQL (`data_pipeline/queries/postgres/*.sql`)
+  exécutées réellement contre ces 28 340 lignes ; les 3 requêtes DuckDB
+  ré-exécutées pour confirmer qu'elles fonctionnent toujours après la
+  correction du bug d'idempotence (voir incident ci-dessous)
+- **C5** : `uvicorn backend.api_data.main:app` réellement démarré contre
+  PostgreSQL — pagination, filtre région et rejets 401/422 vérifiés en
+  HTTP réel (`curl`)
+- **C9** : modèle déjà en production (`v20260808131003`) servi réellement
+  via `/predict` contre PostgreSQL — prévision Bretagne 2026-S32 : 34,0
+  [25,4-42,6], persistée dans la table `Prevision` et relue par requête SQL
+- **C10** : l'agent, interrogé en conditions réelles avec les 3 API
+  démarrées, appelle effectivement `/predict` (décision de routage
+  `get_forecast_ok`) et restitue les vrais chiffres tout en distinguant
+  clairement observation (absente) et prévision (obtenue) — confirme le
+  garde-fou anti-hallucination en conditions réelles, pas seulement
+  simulées
+- **C19** : `docker compose build` (4 images) puis `up` (7 conteneurs :
+  Postgres, 3 API, frontend, Prometheus, Grafana) exécutés réellement —
+  tous `healthy` ou `Up`, frontend et Grafana confirmés accessibles en
+  HTTP, les 3 API confirmées "up" dans les cibles Prometheus
+
+4 nouveaux incidents réels détectés et corrigés pendant cette vérification
+(voir `INCIDENTS.md` pour le détail complet de chacun) :
+
+1. **Ingestion non idempotente** : relancer l'ingestion dupliquait les
+   lignes de `raw_sentinelles`/`raw_urgences_spf` dans DuckDB (aucun
+   `DELETE` avant `INSERT`) — corrigé (rafraîchissement complet par
+   source), données existantes dédupliquées sans reperdre le backfill
+   météo déjà réalisé, test de non-régression ajouté
+2. **`/predict` échouait sur la semaine la plus récente** : le Réseau
+   Sentinelles publie avec un délai réel, donc la dernière semaine connue
+   en base n'a parfois pas encore d'incidence — corrigé (la "semaine de
+   référence" est la dernière semaine avec incidence connue, pas la
+   dernière ligne), test de non-régression ajouté
+3. **Aucun CORS configuré** : le dashboard React réel aurait été
+   intégralement bloqué par le navigateur (toutes origines croisées vers
+   les 3 API) — détecté par un vrai `curl -X OPTIONS` avec en-tête
+   `Origin`, corrigé sur les 3 API (whitelist explicite, pas de wildcard)
+
+**Total : 13 incidents réels documentés dans `INCIDENTS.md`.**
+
+Ces bugs — tous réels, tous détectés uniquement parce que l'exécution en
+conditions réelles est devenue possible — confirment que les 34 tests
+automatisés qui passaient déjà (SQLite, LLM factice, fetch mocké) ne
+suffisaient pas à eux seuls à garantir un fonctionnement correct en
+production : un rappel concret de la limite des tests avec double
+(mocks/SQLite) par rapport à une vérification d'intégration réelle.
+
+**Point ouvert restant : C14 uniquement**, en attente du fichier cahier
+des charges annoncé par le candidat mais jamais transmis.

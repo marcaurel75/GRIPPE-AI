@@ -59,6 +59,31 @@ Routage : `classify_intent(hors_perimetre) → generate_answer(reponse_hors_peri
 
 Routage : `classify_intent(prevision, clarification_necessaire=true) → clarify`
 
+## Scénario 5 — Données + prévision, les 3 API réellement démarrées (post-Docker)
+
+**Question :** « Quelle est l'incidence de la grippe en Bretagne cette
+semaine et quelle est la prévision pour la semaine prochaine ? »
+
+Exécuté le 2026-08-09 une fois PostgreSQL/Docker disponibles, `/data` et
+`/predict` réellement démarrés (`docker compose up`).
+
+- Intention classifiée : `prevision`, région extraite : `53` (Bretagne)
+- `fetch_data` : `get_forecast_ok` — appel réel à `/predict`, qui renvoie
+  34,0 [25,4-42,6] pour 2026-S32 (mêmes chiffres que le test direct de
+  l'API, cf. `COMPETENCES.md`)
+- Réponse : restitue le chiffre réel de prévision, **et distingue
+  explicitement** l'absence d'observation courante ("Je ne dispose pas de
+  données d'incidence observée pour la semaine en cours... les chiffres
+  d'observation (Réseau Sentinelles) ne m'ont pas été fournis") de la
+  prévision obtenue — le garde-fou anti-hallucination tient même quand
+  une partie de la question ne peut être couverte par l'intention
+  classifiée (ici, "prevision" ne déclenche que `get_forecast`, pas
+  `get_incidence` — limite de la taxonomie d'intentions actuelle, notée
+  mais non corrigée : aucun intention combinée "données + prévision"
+  n'existe à ce jour)
+
+Routage : `classify_intent(prevision, région=53) → fetch_data(get_forecast_ok) → retrieve_advice(non_necessaire) → generate_answer`
+
 ## Reproduire
 
 ```bash

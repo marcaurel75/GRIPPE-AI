@@ -64,6 +64,7 @@ def ingest() -> IngestionResult:
 
     try:
         if records:
+            con.execute("DELETE FROM raw_calendrier_scolaire")  # rafraîchissement complet, cf. sentinelles.py
             con.executemany(
                 """
                 INSERT INTO raw_calendrier_scolaire (

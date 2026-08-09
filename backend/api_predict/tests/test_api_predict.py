@@ -34,6 +34,20 @@ def test_predict_historique_insuffisant(client, region_avec_historique_insuffisa
     assert response.status_code == 422
 
 
+def test_predict_ignore_la_semaine_la_plus_recente_si_incomplete(client, region_avec_semaine_incomplete_en_fin, modele_en_production):
+    """Régression : le Réseau Sentinelles publie avec un délai, donc la
+    toute dernière semaine ISO connue peut n'avoir que météo/urgences
+    (pas encore l'incidence). La prévision doit cibler S+1 par rapport à
+    la dernière semaine COMPLÈTE, pas la semaine incomplète (cf. INCIDENTS.md)."""
+    response = client.post("/predict", json={"region_code_insee": "76"}, headers={"X-API-Key": "cle-de-test"})
+    assert response.status_code == 200
+
+    corps = response.json()
+    # dernière semaine complète = 2026-S05 (index 3) -> cible = 2026-S06,
+    # pas 2026-S07 (qui suivrait la semaine incomplète 2026-S06)
+    assert (corps["annee_cible"], corps["numero_semaine_iso_cible"]) == (2026, 6)
+
+
 def test_predict_reussi(client, session_factory, region_avec_historique, modele_en_production):
     response = client.post("/predict", json={"region_code_insee": "75"}, headers={"X-API-Key": "cle-de-test"})
     assert response.status_code == 200

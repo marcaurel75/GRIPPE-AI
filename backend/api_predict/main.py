@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import joblib
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,6 +42,13 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+# Cf. backend/api_data/main.py pour la justification (bug réel, INCIDENTS.md).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["POST"],
+    allow_headers=["X-API-Key", "Content-Type"],
+)
 Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 
 
@@ -62,11 +70,18 @@ def health() -> dict:
 
 
 def _charger_historique_region(session: Session, region_code_insee: str) -> pd.DataFrame:
+    # Le Réseau Sentinelles publie avec un délai : la toute dernière semaine
+    # ISO présente dans indicateur_hebdo peut n'avoir que météo/urgences déjà
+    # ingérées, pas encore l'incidence. On ne considère "la semaine S"
+    # (dernière semaine connue) que parmi celles où l'incidence grippe est
+    # réellement publiée — sinon "S" serait une semaine incomplète, et la
+    # prévision porterait sur la mauvaise cible. Bug réel détecté lors du
+    # premier test contre PostgreSQL en conditions réelles (cf. INCIDENTS.md).
     stmt = (
         select(IndicateurHebdo, SemaineEpidemio)
         .join(Region, IndicateurHebdo.region_id == Region.id)
         .join(SemaineEpidemio, IndicateurHebdo.semaine_id == SemaineEpidemio.id)
-        .where(Region.code_insee == region_code_insee)
+        .where(Region.code_insee == region_code_insee, IndicateurHebdo.incidence_grippe_sentinelles.isnot(None))
         .order_by(SemaineEpidemio.annee.desc(), SemaineEpidemio.numero_semaine_iso.desc())
         .limit(N_SEMAINES_HISTORIQUE)
     )

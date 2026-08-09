@@ -76,6 +76,17 @@ def ingest(periodes: list[str] | None = None, departements: list[str] | None = N
         deps = _departements_regions()
         if departements:
             deps = [d for d in deps if d["code_insee"] in set(departements)]
+
+        # Rafraîchissement complet, mais borné aux départements réellement
+        # traités par cet appel (cf. sentinelles.py pour le principe général) :
+        # un DELETE non borné effacerait les autres départements déjà ingérés
+        # lors d'un appel précédent avec un périmètre différent (ex : CI en
+        # sous-ensemble après un backfill complet).
+        codes_a_purger = [d["code_insee"] for d in deps]
+        if codes_a_purger:
+            placeholders = ",".join(["?"] * len(codes_a_purger))
+            con.execute(f"DELETE FROM raw_meteo WHERE departement_code IN ({placeholders})", codes_a_purger)
+
         # dédoublonne les codes de fichier à télécharger (2A/2B -> un seul fichier "20")
         codes_fichier_par_region: dict[str, list[dict]] = {}
         for d in deps:

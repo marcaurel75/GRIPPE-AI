@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from backend.agent.agent import construire_llm
@@ -19,6 +20,13 @@ app = FastAPI(
     title="ÉpiScope — API de l'agent",
     description="Explique en langage naturel l'incidence/la prévision de la grippe et oriente vers des conseils de prévention (Brique 2).",
     version="0.1.0",
+)
+# Cf. backend/api_data/main.py pour la justification (bug réel, INCIDENTS.md).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["POST"],
+    allow_headers=["X-API-Key", "Content-Type"],
 )
 Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 

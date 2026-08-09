@@ -110,6 +110,54 @@ def region_avec_historique(session_factory):
 
 
 @pytest.fixture()
+def region_avec_semaine_incomplete_en_fin(session_factory):
+    """4 semaines complètes + 1 semaine la plus récente sans incidence
+    Sentinelles (délai de publication réel observé en production) — voir
+    INCIDENTS.md. La prévision doit se baser sur la dernière semaine
+    COMPLÈTE, pas sur cette semaine incomplète."""
+    with session_factory() as session:
+        region = Region(code_insee="76", nom="Occitanie")
+        session.add(region)
+        session.flush()
+
+        base = dt.date(2026, 1, 5)
+        for i in range(4):
+            annee, semaine, _ = (base + dt.timedelta(weeks=i)).isocalendar()
+            s = SemaineEpidemio(
+                annee=annee, numero_semaine_iso=semaine,
+                date_debut=base + dt.timedelta(weeks=i), date_fin=base + dt.timedelta(weeks=i, days=6),
+            )
+            session.add(s)
+            session.flush()
+            session.add(
+                IndicateurHebdo(
+                    region_id=region.id, semaine_id=s.id,
+                    incidence_grippe_sentinelles=50.0 + i * 5, incidence_ira_sentinelles=20.0 + i,
+                    incidence_gastro_sentinelles=10.0, temperature_moyenne=5.0 + i, humidite_moyenne=80.0,
+                    part_academies_en_vacances=0.0,
+                )
+            )
+
+        # 5e semaine, la plus récente : météo/urgences déjà là, incidence pas encore publiée
+        annee, semaine, _ = (base + dt.timedelta(weeks=4)).isocalendar()
+        s_incomplete = SemaineEpidemio(
+            annee=annee, numero_semaine_iso=semaine,
+            date_debut=base + dt.timedelta(weeks=4), date_fin=base + dt.timedelta(weeks=4, days=6),
+        )
+        session.add(s_incomplete)
+        session.flush()
+        session.add(
+            IndicateurHebdo(
+                region_id=region.id, semaine_id=s_incomplete.id,
+                incidence_grippe_sentinelles=None, incidence_ira_sentinelles=None, incidence_gastro_sentinelles=None,
+                temperature_moyenne=9.0, humidite_moyenne=80.0, part_academies_en_vacances=0.0,
+            )
+        )
+        session.commit()
+    return {"region_code_insee": "76"}
+
+
+@pytest.fixture()
 def region_avec_historique_insuffisant(session_factory):
     with session_factory() as session:
         region = Region(code_insee="93", nom="Provence-Alpes-Côte d'Azur")

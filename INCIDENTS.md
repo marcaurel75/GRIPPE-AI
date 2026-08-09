@@ -255,3 +255,118 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
   jamais réellement été exécuté sur un vrai runner GitHub Actions (le repo
   n'a pas encore été poussé vers GitHub) — corrigé avant toute exécution
   CI réelle, aucun impact utilisateur.
+
+## [2026-08-09] Ingestion non idempotente : ré-exécution après Docker duplique les données brutes
+
+- **Contexte** : WSL2 puis Docker Desktop installés en cours de projet
+  (voir résumé de session). Une fois PostgreSQL démarré,
+  `scripts/ingest_and_aggregate.py` a été relancé pour obtenir une preuve
+  d'exécution réelle de C2/C4/C5 — alors que DuckDB contenait déjà les
+  données ingérées lors de la Phase 1 (avant que Docker ne soit
+  disponible).
+- **Détection** : le script a été interrompu volontairement en cours de
+  route (l'ingestion météo complète prend ~1h30-2h et les données météo
+  étaient déjà présentes). Une vérification de routine des tables DuckDB
+  après interruption a montré `raw_sentinelles` à 113 698 lignes au lieu
+  des 56 849 attendues — exactement le double. `raw_urgences_spf`
+  présentait aussi ~2 401 lignes dupliquées (répétition partielle d'un
+  test antérieur).
+- **Diagnostic** : les scripts d'ingestion (`sentinelles.py`,
+  `urgences_spf.py`, `calendrier_scolaire.py`, `meteo_france.py`)
+  utilisaient un simple `INSERT INTO raw_*` sans vider la table au
+  préalable. Ils étaient donc conçus implicitement comme "à exécuter une
+  seule fois", alors que rien dans leur signature ni leur documentation ne
+  l'indiquait — une ré-exécution (volontaire, comme ici, ou via une
+  automatisation planifiée future) duplique silencieusement les données.
+  `raw_meteo` n'était pas touchée (l'interruption a eu lieu avant qu'elle
+  ne soit re-traitée), ce qui a permis de circonscrire le correctif sans
+  perdre le backfill météo déjà réalisé (~1h30-2h de collecte).
+- **Correctif** : chaque `ingest()` vide désormais sa propre table (ou,
+  pour `meteo_france.py`, uniquement les départements effectivement
+  traités par l'appel — un `DELETE` non borné effacerait les autres
+  départements d'un backfill antérieur en cas d'exécution partielle, ex.
+  CI) avant d'insérer les nouvelles lignes : ré-ingérer une source la
+  **rafraîchit** au lieu de l'accumuler. Tables `raw_sentinelles` et
+  `raw_urgences_spf` dédupliquées manuellement (conservation des lignes
+  correspondant à la dernière ingestion) sans reperdre les données
+  météo déjà collectées. Test de non-régression ajouté
+  (`data_pipeline/tests/test_ingestion_idempotence.py`) : appeler
+  `ingest()` deux fois de suite ne doit pas doubler le nombre de lignes.
+- **Prévention** : toute table "brute" alimentée par ingestion doit soit
+  documenter explicitement qu'elle est append-only avec une clé
+  d'unicité/deduplication en aval, soit être un rafraîchissement complet à
+  chaque exécution — jamais un entre-deux implicite. Vérifié que ce
+  principe est maintenant respecté dans les 4 scripts.
+- **Impact** : aucune donnée erronée exposée aux API (l'agrégation vers
+  `indicateur_hebdo` utilise des moyennes, donc les doublons — valeurs
+  identiques répétées — n'auraient pas faussé les résultats), mais un
+  risque réel de dérive silencieuse du volume de données (et de requêtes
+  `COUNT`/`GROUP BY` erronées, pertinent pour les preuves C2) si le bug
+  n'avait pas été détecté avant la démonstration des requêtes SQL.
+
+## [2026-08-09] /predict échoue sur la semaine la plus récente (délai de publication Sentinelles)
+
+- **Contexte** : premier test réel de `POST /predict` contre PostgreSQL
+  peuplé de données réelles (28 340 lignes, 1984-2026), une fois Docker
+  disponible.
+- **Détection** : `curl -X POST /predict {"region_code_insee": "53"}`
+  renvoyait `422 : Données manquantes ... ['incidence_grippe_S',
+  'incidence_grippe_moyenne_mobile_4', 'incidence_ira_S',
+  'incidence_gastro_S']` alors que la région a un historique complet.
+- **Diagnostic** : `_charger_historique_region` prenait les 6 dernières
+  lignes `indicateur_hebdo` par ordre chronologique, sans condition sur la
+  complétude. Or la toute dernière semaine ISO présente (2026-S32) n'avait
+  que météo/urgences (déjà publiées) mais pas encore l'incidence
+  Sentinelles (publiée avec un délai réel de quelques jours à une semaine).
+  La "dernière semaine connue" utilisée comme base de calcul des lags
+  était donc incomplète — un cas que les tests avec fixtures synthétiques
+  "propres" ne pouvaient pas révéler.
+- **Correctif** : la requête SQL filtre désormais sur
+  `incidence_grippe_sentinelles IS NOT NULL` — la "semaine S" de référence
+  est la dernière semaine pour laquelle l'incidence est réellement connue,
+  pas la dernière ligne de la table. Test de non-régression ajouté
+  (`test_predict_ignore_la_semaine_la_plus_recente_si_incomplete`) avec
+  une fixture reproduisant une semaine finale incomplète.
+- **Prévention** : pour toute source publiée avec un délai
+  variable, ne jamais supposer que "la ligne la plus récente en base" est
+  "complète" — filtrer explicitement sur la colonne dont la fraîcheur
+  conditionne le calcul, pas sur une colonne de date générique.
+- **Impact** : aucune prévision erronée exposée (l'API refusait
+  proprement avec un 422 plutôt que de calculer sur des données
+  manquantes) ; corrigé avant toute démonstration, aucun impact
+  utilisateur réel.
+
+## [2026-08-09] Aucun CORS configuré : le dashboard réel serait bloqué par le navigateur
+
+- **Contexte** : premier `docker compose up` de la stack applicative
+  complète (5 services + Postgres + Prometheus + Grafana), tous démarrés
+  et `healthy`. Vérification manuelle du frontend réel dans ces
+  conditions (au-delà des tests vitest, qui mockent `fetch` et ne
+  passent donc jamais par le vrai mécanisme CORS du navigateur).
+- **Détection** : `curl -X OPTIONS http://localhost:8000/data/indicateurs
+  -H "Origin: http://localhost:3000" ...` renvoyait `405 Method Not
+  Allowed` au lieu d'une réponse de pré-vol CORS — confirmant qu'aucune
+  requête cross-origin réelle depuis le frontend (servi sur le port 3000)
+  vers les API (ports 8000/8001/8002) n'aurait pu aboutir dans un vrai
+  navigateur.
+- **Diagnostic** : aucune des 3 API FastAPI (`api_data`, `api_predict`,
+  `agent`) ne déclarait de `CORSMiddleware`. Les tests d'intégration
+  frontend (`frontend/src/**/__tests__`) utilisent un `fetch` mocké côté
+  test, qui ne simule pas la politique de même origine du navigateur —
+  ce bug ne pouvait donc être détecté que par un test réel en conditions
+  de navigateur, jamais par la suite automatisée seule.
+- **Correctif** : ajout de `CORSMiddleware` sur les 3 API, whitelist
+  explicite des origines réellement utilisées (`localhost:3000`/`:5173`
+  et leurs équivalents `127.0.0.1`, pas de wildcard `*`), méthodes et
+  en-têtes limités au strict nécessaire (`GET`/`POST`, `X-API-Key`,
+  `Content-Type`).
+- **Prévention** : les tests automatisés avec `fetch` mocké valident la
+  logique de construction des requêtes, pas leur transport réel — un
+  passage manuel par `docker compose up` + navigateur (ou au minimum un
+  `curl -X OPTIONS` avec en-tête `Origin`) reste nécessaire avant de
+  considérer une intégration frontend↔API comme vérifiée de bout en bout.
+- **Impact** : le dashboard n'aurait strictement pas fonctionné en usage
+  réel (toutes les requêtes `RegionGrid`/`IncidenceChart`/`ForecastPanel`/
+  `ChatPanel` auraient échoué silencieusement côté navigateur) jusqu'à ce
+  correctif — détecté avant toute démonstration utilisateur, aucun impact
+  réel subi.

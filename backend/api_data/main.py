@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -34,6 +35,16 @@ app = FastAPI(
     description="Indicateurs hebdomadaires régionaux : incidence Sentinelles x urgences/SOS Médecins x météo x calendrier scolaire.",
     version="0.1.0",
     lifespan=lifespan,
+)
+# Le frontend (React/Vite, C17) tourne sur une origine différente (localhost:3000
+# via Docker, localhost:5173 en dev) : sans CORS, le navigateur bloque les
+# appels — bug réel détecté lors du premier test du dashboard en conditions
+# réelles (docker compose complet), voir INCIDENTS.md.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET"],
+    allow_headers=["X-API-Key", "Content-Type"],
 )
 Instrumentator().instrument(app).expose(app)  # GET /metrics (C20)
 

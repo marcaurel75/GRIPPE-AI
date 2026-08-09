@@ -35,6 +35,10 @@ def ingest(span: str = "all") -> IngestionResult:
     con = get_duckdb_connection()
     total = 0
     try:
+        # Ré-ingestion = rafraîchissement complet, pas un ajout : sans ce
+        # DELETE, relancer ingest() duplique chaque ligne (bug réel détecté
+        # en Phase "réexécution post-Docker", cf. INCIDENTS.md).
+        con.execute("DELETE FROM raw_sentinelles")
         for code, libelle in INDICATEURS.items():
             dataset_id = f"inc-{code}-RDD"
             try:
