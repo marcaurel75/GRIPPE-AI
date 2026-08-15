@@ -50,7 +50,7 @@ flowchart LR
     end
 
     subgraph AgentIA["Brique 2 — Agent LLM préexistant (C7, C8, C10)"]
-        LG["LangGraph<br/>classify_intent → clarify →<br/>fetch_data / retrieve_advice → generate_answer"]
+        LG["LangGraph — agent à appel d'outils natif<br/>chatbot (LLM + tool-calling) ↔ tools<br/>(get_incidence, get_forecast, search_advice)"]
     end
 
     subgraph API["Backend FastAPI"]

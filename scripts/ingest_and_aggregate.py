@@ -33,6 +33,8 @@ def main() -> None:
         logger.info("  - %s : %s (%d lignes) %s", r.source, "OK" if r.succes else "ÉCHEC", r.lignes_ingerees, r.erreur or "")
 
     if n_ok == 0:
+        # Sans aucune donnée fraîchement ingérée, l'agrégation ne ferait que
+        # ré-agréger l'ancien état de DuckDB — préférable d'arrêter net.
         logger.error("Aucune source n'a réussi, agrégation annulée.")
         raise SystemExit(1)
 

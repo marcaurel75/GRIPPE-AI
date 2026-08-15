@@ -13,6 +13,10 @@ COPY data_pipeline/ ./data_pipeline/
 COPY model/ ./model/
 COPY backend/ ./backend/
 
+# Pré-télécharge le modèle d'embeddings du RAG (backend/agent/rag/retriever.py)
+# dans l'image : aucun appel réseau au démarrage du conteneur `agent`.
+RUN python -c "from backend.agent.rag.retriever import EmbeddingsLocales; EmbeddingsLocales()"
+
 ENV PYTHONPATH=/app
 
 # Commande par défaut (surchargée par docker-compose.yml pour api_predict/agent)

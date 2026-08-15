@@ -7,7 +7,7 @@ exécution planifiée/déclenchée, sans reproduire le backfill complet
 
 Le backfill complet (tous départements, historique météo long) reste un
 run manuel : `python scripts/ingest_and_aggregate.py` (Phase 1) puis
-`python -m model.train` avant une mise en production réelle du modèle.
+`python -m model.model` avant une mise en production réelle du modèle.
 """
 from __future__ import annotations
 
@@ -21,9 +21,11 @@ from pathlib import Path
 # qui aurait aussi cassé ce job CI — cf. INCIDENTS.md.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from data_pipeline.db import init_duckdb_schema  # noqa: E402
+# Imports après la manipulation de sys.path ci-dessus (nécessaire pour
+# qu'ils soient résolvables), d'où le # noqa: E402 (import pas en tête de fichier).
+from data_pipeline.database import init_duckdb_schema  # noqa: E402
 from data_pipeline.ingestion import calendrier_scolaire, meteo_france, sentinelles, urgences_spf  # noqa: E402
-from model.train import entrainer  # noqa: E402
+from model.model import entrainer  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -34,8 +36,11 @@ DEPARTEMENTS_CI = ["75", "13", "69", "33", "59", "44", "67", "35", "21", "31", "
 
 
 def main() -> int:
+    # Prépare le schéma DuckDB avant toute ingestion.
     init_duckdb_schema()
 
+    # Ingestion réelle des 4 sources, mais météo restreinte au périmètre CI
+    # (sentinelles en span="short" aussi, pour rester rapide).
     resultats = [
         sentinelles.ingest(span="short"),
         urgences_spf.ingest(),
@@ -52,6 +57,8 @@ def main() -> int:
     try:
         metadata = entrainer()
     except ValueError as exc:
+        # Pas assez de données pour entraîner (ex: périmètre CI trop
+        # restreint) : échec propre plutôt qu'une exception non gérée.
         logger.error("Entraînement impossible : %s", exc)
         return 1
 
@@ -61,4 +68,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Code de sortie transmis au shell, exploité par la CI pour détecter un échec.
     sys.exit(main())

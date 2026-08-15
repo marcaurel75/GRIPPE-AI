@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from data_pipeline.models import Prevision
+from data_pipeline.database import Prevision
 
 
 def test_predict_sans_cle_api_est_rejete(client, region_avec_historique, modele_en_production):
@@ -55,10 +55,13 @@ def test_predict_reussi(client, session_factory, region_avec_historique, modele_
     corps = response.json()
     assert corps["region_code_insee"] == "75"
     assert corps["version_modele"] == modele_en_production
+    # La prédiction doit toujours se situer dans son propre intervalle de confiance.
     assert corps["intervalle_confiance_bas"] <= corps["incidence_grippe_prevue"] <= corps["intervalle_confiance_haut"]
     # la semaine cible doit suivre immédiatement la dernière semaine connue (2026-S05)
     assert (corps["annee_cible"], corps["numero_semaine_iso_cible"]) == (2026, 6)
 
+    # Vérifie aussi l'effet de bord attendu : la prévision est bien
+    # persistée en base, pas seulement renvoyée dans la réponse HTTP.
     with session_factory() as session:
         previsions = session.scalars(select(Prevision)).all()
         assert len(previsions) == 1

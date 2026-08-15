@@ -22,8 +22,8 @@ import logging
 import joblib
 import pandas as pd
 
-from model import registry
-from model.features import CIBLE, table_apprentissage_complete
+from model import model as registry
+from model.model import CIBLE, table_apprentissage_complete
 from monitoring.drift_report import generer_rapport
 
 logger = logging.getLogger(__name__)
@@ -34,11 +34,15 @@ SEMAINE_OCTOBRE_PRECOCE = 40  # mi-octobre, ~2 mois avant le pic hivernal habitu
 def construire_scenario_epidemie_precoce(df: pd.DataFrame, quantile_pic: float = 0.9) -> pd.DataFrame:
     """Sélectionne les lignes de pic hivernal réel (cible dans le décile
     haut) et décale leur position calendaire à l'automne."""
+    # Seuil du décile haut de la cible (les 10% de valeurs les plus fortes = pics hivernaux réels).
     seuil = df[CIBLE].quantile(quantile_pic)
     pic = df[df[CIBLE] >= seuil].copy()
     if pic.empty:
         raise ValueError("Aucune ligne de pic hivernal trouvée pour construire le scénario.")
 
+    # Déplace artificiellement ces lignes de pic vers la semaine 40
+    # (octobre) — seule l'étiquette temporelle change, pas les valeurs
+    # d'incidence/météo elles-mêmes.
     pic["numero_semaine_iso"] = SEMAINE_OCTOBRE_PRECOCE
     pic["numero_semaine_iso_S_plus_1"] = SEMAINE_OCTOBRE_PRECOCE + 1
     # En octobre, les vacances de la Toussaint ne couvrent qu'une partie de
@@ -49,13 +53,17 @@ def construire_scenario_epidemie_precoce(df: pd.DataFrame, quantile_pic: float =
 
 
 def executer(version: str | None = None) -> dict:
+    # Version explicite si fournie, sinon celle en production, sinon la
+    # dernière entraînée.
     version = version or registry.version_production()
     if version is None and registry.lister_versions():
         version = registry.lister_versions()[-1]["version"]
     if version is None:
-        raise SystemExit("Aucune version de modèle entraînée — lancer `python -m model.train` d'abord.")
+        raise SystemExit("Aucune version de modèle entraînée — lancer `python -m model.model` d'abord.")
 
     modele = joblib.load(registry.chemin_modele(version))
+    # Référence = toutes les données réelles ; courant = le scénario simulé
+    # construit à partir d'un sous-ensemble de ces mêmes données.
     reference = table_apprentissage_complete()
     courant = construire_scenario_epidemie_precoce(reference)
 

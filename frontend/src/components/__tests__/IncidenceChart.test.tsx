@@ -7,6 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Construit une page d'indicateurs factice (2 semaines), utilisée par le test "succès".
 function pageFactice(): PageIndicateurHebdo {
   return {
     page: 1,
@@ -66,6 +67,7 @@ describe("IncidenceChart", () => {
 
     render(<IncidenceChart regionCodeInsee="75" />);
 
+    // attend la fin du chargement asynchrone (useEffect + fetch) avant de vérifier le rendu.
     await waitFor(() => expect(screen.getByTestId("incidence-chart")).toBeInTheDocument());
   });
 

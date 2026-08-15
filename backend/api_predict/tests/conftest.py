@@ -15,13 +15,14 @@ from xgboost import XGBRegressor
 from backend.api_predict import main as main_module
 from backend.api_predict.main import app, get_session
 from data_pipeline import config
-from data_pipeline.models import Base, IndicateurHebdo, Region, SemaineEpidemio
-from model import registry
-from model.features import COLONNES_FEATURES
+from data_pipeline.database import Base, IndicateurHebdo, Region, SemaineEpidemio
+from model import model as registry
+from model.model import COLONNES_FEATURES
 
 
 @pytest.fixture()
 def session_factory():
+    # Base SQLite en mémoire, mêmes modèles/tables que la vraie base PostgreSQL.
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine)
@@ -29,6 +30,7 @@ def session_factory():
 
 @pytest.fixture()
 def registre_temporaire(tmp_path, monkeypatch):
+    # Redirige le registre de modèles vers un dossier temporaire isolé.
     monkeypatch.setattr(registry, "ARTIFACTS_DIR", tmp_path)
     monkeypatch.setattr(registry, "REGISTRY_PATH", tmp_path / "registry.json")
     yield
@@ -40,6 +42,8 @@ def modele_en_production(registre_temporaire):
     promu en production dans un registre temporaire — pour tester l'API
     sans dépendre du vrai modèle entraîné sur les données Sentinelles."""
     rng = np.random.default_rng(0)
+    # Features aléatoires, cible = leur somme (signal trivial mais réel,
+    # suffisant pour qu'XGBoost produise une vraie prédiction cohérente).
     X = pd.DataFrame(rng.normal(0, 1, (30, len(COLONNES_FEATURES))), columns=COLONNES_FEATURES)
     y = X.sum(axis=1)
     modele = XGBRegressor(n_estimators=5, max_depth=2)
@@ -77,6 +81,8 @@ def client(session_factory, monkeypatch):
 
 @pytest.fixture()
 def region_avec_historique(session_factory):
+    # 4 semaines consécutives complètes pour une région — le minimum requis
+    # par construire_vecteur_inference().
     with session_factory() as session:
         region = Region(code_insee="75", nom="Nouvelle-Aquitaine")
         session.add(region)
@@ -121,6 +127,7 @@ def region_avec_semaine_incomplete_en_fin(session_factory):
         session.flush()
 
         base = dt.date(2026, 1, 5)
+        # 4 semaines complètes (incidence renseignée)...
         for i in range(4):
             annee, semaine, _ = (base + dt.timedelta(weeks=i)).isocalendar()
             s = SemaineEpidemio(
@@ -159,6 +166,8 @@ def region_avec_semaine_incomplete_en_fin(session_factory):
 
 @pytest.fixture()
 def region_avec_historique_insuffisant(session_factory):
+    # Une seule semaine connue : insuffisant pour construire les features
+    # (4 semaines minimum requises).
     with session_factory() as session:
         region = Region(code_insee="93", nom="Provence-Alpes-Côte d'Azur")
         session.add(region)

@@ -12,6 +12,7 @@ describe("RegionGrid", () => {
 
   it("marque la région sélectionnée comme pressée", () => {
     render(<RegionGrid regionSelectionnee="53" onSelectionner={() => {}} />);
+    // aria-pressed reflète l'état sélectionné/non sélectionné de chaque bouton.
     expect(screen.getByRole("button", { name: "Bretagne" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Corse" })).toHaveAttribute("aria-pressed", "false");
   });

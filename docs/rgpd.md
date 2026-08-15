@@ -18,7 +18,7 @@ dans [docs/modele-donnees.md](modele-donnees.md).
 | Mesure | Application |
 |---|---|
 | Granularité minimale = maille officielle publiée | Aucune donnée n'est stockée à une maille plus fine que celle déjà publiée par la source (hebdomadaire × région pour les indicateurs sanitaires, quotidien × département pour la météo). Aucune tentative de désagrégation. |
-| Pas de champ nominatif dans le schéma | Voir `data_pipeline/models.py` : aucune colonne `nom`, `prenom`, `adresse`, `identifiant_patient` n'existe, structurellement. |
+| Pas de champ nominatif dans le schéma | Voir `data_pipeline/database.py` : aucune colonne `nom`, `prenom`, `adresse`, `identifiant_patient` n'existe, structurellement. |
 | Pas de collecte directe | ÉpiScope ne collecte rien auprès de personnes : toutes les sources sont des API/fichiers publics tiers déjà anonymisés/agrégés par leur producteur. |
 | Rétention | Les données ingérées sont des séries statistiques publiques sans durée de conservation limitée par le RGPD (ce ne sont pas des données personnelles) ; elles sont conservées pour la durée de vie du projet. |
 

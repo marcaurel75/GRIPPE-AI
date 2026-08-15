@@ -1,0 +1,61 @@
+.tabs {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Barre verticale animée (voir Tabs.tsx) : se déplace/redimensionne pour
+   suivre l'onglet actif, via `transform`/`height` mis à jour en JS. */
+.tabs-indicateur {
+  position: absolute;
+  left: -12px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition:
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tabs-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.tabs-icone {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.tabs-item:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+/* État "onglet actif" : fond distinct, texte en gras, icône pleinement opaque et accentuée. */
+.tabs-item--actif {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.tabs-item--actif .tabs-icone {
+  opacity: 1;
+  color: var(--accent);
+}

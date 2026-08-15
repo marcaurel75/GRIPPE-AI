@@ -24,6 +24,14 @@ data/interim/
 *.duckdb
 *.duckdb.wal
 
+# Agent : mémoire de conversation persistée (SqliteSaver, cf. backend/agent/agent.py)
+backend/agent/data/
+*.sqlite
+*.sqlite-*
+
+# Agent : cache local du modèle d'embeddings du RAG (cf. backend/agent/rag/retriever.py)
+backend/agent/rag/.embeddings_cache/
+
 # Modèle (artefacts versionnés via registry, pas via git)
 model/artifacts/
 *.pkl

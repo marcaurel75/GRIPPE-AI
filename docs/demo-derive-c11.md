@@ -45,7 +45,7 @@ python -m monitoring.scenario_derive_episode_atypique
 - Le pipeline de monitoring (C11) fonctionne réellement de bout en bout :
   chargement du modèle en production, construction du rapport Evidently,
   détection de dérive, calcul RMSE/MAPE sur un jeu "courant".
-- Le garde-fou de non-régression (C12/C13, `model/train.py`) est cohérent
+- Le garde-fou de non-régression (C12/C13, `model/model.py`) est cohérent
   avec ce constat : un modèle entraîné sur ~1,5 an de données ne peut pas
   généraliser à un scénario aussi éloigné de son historique
   d'entraînement — attendu, et documenté comme limite connue (voir

@@ -34,7 +34,7 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 | C1 | Extraction automatisée de données (Sentinelles, urgences SPF, Météo-France, calendrier scolaire) | ✅ | `data_pipeline/ingestion/` — 4 sources exécutées réellement : Sentinelles 56 849 lignes, SPF ODISSÉ 18 576, calendrier scolaire 1 287, Météo-France 1 145 415 (96 départements) | Phase 1 |
 | C2 | Requêtage SQL (PostgreSQL) et big data (DuckDB) sur séries longues | ✅ | `data_pipeline/queries/` — 3 requêtes PostgreSQL **et** 3 requêtes DuckDB exécutées réellement contre des données réelles (28 340 lignes Postgres 1984-2026, jusqu'à 1,1M lignes DuckDB) | Phase 1 |
 | C3 | Agrégation multi-sources (temporelle hebdo, géographique régionale : incidence × météo × calendrier) | ✅ | `data_pipeline/aggregation/weekly_regional.py` — exécuté sur données réelles : 30 059 lignes (région × semaine) ; tests pytest sur cas synthétique (proportion académies en vacances, moyennes météo) | Phase 1 |
-| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | ✅ | `data_pipeline/models.py` (schéma SQLAlchemy) + `docs/rgpd.md` ; tables créées et peuplées réellement sur PostgreSQL 16 (28 340 lignes `indicateur_hebdo`, 13 régions) | Phase 1 |
+| C4 | Modélisation de BDD conforme RGPD (agrégé public uniquement) | ✅ | `data_pipeline/database.py` (schéma SQLAlchemy) + `docs/rgpd.md` ; tables créées et peuplées réellement sur PostgreSQL 16 (28 340 lignes `indicateur_hebdo`, 13 régions) | Phase 1 |
 | C5 | API exposant le jeu de données (paginée, authentifiée) | ✅ | `backend/api_data/` — 9 tests pytest (SQLite) + **exécution réelle** (uvicorn + PostgreSQL) : pagination, filtre région, rejet 401/422 sans clé, tous vérifiés en HTTP réel | Phase 1 |
 
 ## BC02 — Intelligence artificielle
@@ -43,12 +43,12 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 |---|---|---|---|---|
 | C6 | Veille technologique en IA | ✅ | `docs/veille.md` — 5 sujets (agents LangGraph, forecasting épidémio, monitoring ML, réglementation IA santé, suivi du choix LLM), sources réelles datées, avec impact explicite sur les décisions du projet | — |
 | C7 | Identifier un service IA (LLM) adapté au besoin | ✅ | `docs/choix-llm.md` — comparatif documenté (Claude/GPT/Mistral/open-weight), choix Anthropic Claude justifié | Phase 3 |
-| C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools, graph, prompts anti-hallucination) — 10 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
+| C8 | Paramétrer le service IA (agent, prompts, RAG) | ✅ | `backend/agent/` (state, tools à appel natif, graph LangGraph agent↔tools, prompt anti-hallucination) — agent à tool-calling natif, le LLM décide lui-même des outils à appeler (retravaillé le 2026-08-10 suite retour : l'agent ne doit jamais être routé/répondu à sa place) — 12 tests pytest (LLM factice) + **exécution réelle avec l'API Anthropic** sur 4 scénarios (`docs/demo-agent-c8.md`), logs de routage réels | Phase 3 |
 | C9 | API exposant NOTRE modèle entraîné | ✅ | `backend/api_predict/` (POST /predict, auth, écrit dans `Prevision`) — 8 tests pytest + **exécution réelle** contre PostgreSQL (prévision Bretagne 2026-S32 : 34,0 [25,4-42,6], persistée en base) | Phase 2 |
 | C10 | Intégrer l'API IA (LLM + modèle) dans l'application | ✅ | `backend/agent/main.py` (API `/agent/chat`, testée réellement en HTTP) + `frontend/src/components/{ForecastPanel,ChatPanel}.tsx` (appellent `/predict` et `/agent/chat`) | Phase 4 |
 | C11 | Monitorer le modèle (drift, RMSE/MAPE) | ✅ | `monitoring/drift_report.py` (Evidently) + `monitoring/scenario_derive_episode_atypique.py` — scénario d'épidémie précoce exécuté réellement (`docs/demo-derive-c11.md`) : dérive détectée (50% des features), RMSE ×36 par rapport aux conditions normales | Phase 2 / Phase 5 |
 | C12 | Tests automatisés du modèle (seuils MAPE, non-régression, données) | ✅ | `model/tests/` — 15 tests pytest (anti-fuite, split temporel strict, gate de non-régression, qualité des données) | Phase 2 |
-| C13 | CI/CD du modèle (train → eval → registry → deploy) | ✅ | `.github/workflows/model-ci.yml` (jobs test + train), `model/registry.py`, `scripts/ci_train.py` — exécuté réellement en local (entraînement réel, promotion réussie) | Phase 2 |
+| C13 | CI/CD du modèle (train → eval → registry → deploy) | ✅ | `.github/workflows/model-ci.yml` (jobs test + train), `model/model.py`, `scripts/ci_train.py` — exécuté réellement en local (entraînement réel, promotion réussie) | Phase 2 |
 
 ## BC03 — Cycle de développement de l'application
 
@@ -61,7 +61,7 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 | C18 | Tests automatisés à chaque versionnement | ✅ | `.github/workflows/app-ci.yml` (jobs `backend-tests`, `frontend-tests` : lint + tests unitaires à chaque push) | Phase 4 |
 | C19 | CD de l'application (build Docker → run local) | ✅ | `docker/`, `docker-compose.yml` (5 services applicatifs + Postgres + Prometheus + Grafana) — **`docker compose build` + `up` exécutés réellement**, 7/7 conteneurs `healthy`/`Up` ; `.github/workflows/app-ci.yml` (job `build-and-run`) | Phase 4 |
 | C20 | Surveiller l'application en production (supervision, alerting) | ✅ | Les 3 API instrumentées (`prometheus-fastapi-instrumentator`, `/metrics` vérifié réellement) ; `monitoring/prometheus/` (scrape + 3 règles d'alerte), `monitoring/grafana/` (dashboard provisionné, 5 panneaux) ; healthchecks Docker sur les 5 services applicatifs | Phase 5 |
-| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 13 incidents réels documentés ; `docs/runbook-incident.md` (procédure + exemple concret ancré dans un incident réel du projet) | Continu |
+| C21 | Gérer un incident réel | ✅ | `INCIDENTS.md` — 14 incidents réels documentés ; `docs/runbook-incident.md` (procédure + exemple concret ancré dans un incident réel du projet) | Continu |
 
 ---
 
@@ -78,7 +78,7 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 
 - `data_pipeline/reference/` : référentiels région/département/académie (dérivés
   d'API officielles — geo.api.gouv.fr, data.education.gouv.fr)
-- `data_pipeline/models.py`, `data_pipeline/db.py` : schéma PostgreSQL (SQLAlchemy) + connexion DuckDB
+- `data_pipeline/database.py` : schéma PostgreSQL (SQLAlchemy) + connexions PostgreSQL/DuckDB
 - `docs/rgpd.md` : cadre RGPD (C4)
 - `data_pipeline/ingestion/{sentinelles,urgences_spf,meteo_france,calendrier_scolaire}.py` :
   4 scripts d'extraction, tolérants aux pannes, exécutés réellement (C1)
@@ -98,17 +98,16 @@ demande ultérieure du candidat (voir `docs/veille.md`).
 
 ## Réalisé en Phase 2 (C9, C11, C12, C13)
 
-- `model/features.py` : feature engineering (lags, moyenne mobile, météo,
+- `model/model.py` : feature engineering (lags, moyenne mobile, météo,
   calendrier de la semaine cible connu à l'avance) — garde-fou anti-fuite
-  testé (`model/tests/test_features.py`)
-- `model/train.py`, `model/registry.py` : split temporel STRICT, entraînement
+  testé (`model/tests/test_features.py`) ; split temporel STRICT, entraînement
   XGBoost, gate de non-régression (bat la baseline persistance + ne dégrade
-  pas de plus de 5% la version en production), registre local versionné
+  pas de plus de 5% la version en production), registre local versionné ;
+  RMSE, MAE, MAPE (avec gestion des cibles nulles)
 - Entraînement réel exécuté sur les données de la Phase 1 (30 059 lignes
   agrégées) : le modèle n'a pas battu la baseline sur cette fenêtre de test
   (creux saisonnier estival, historique météo limité à ~1,5 an) — le gate a
   correctement refusé la promotion, preuve que C12/C13 fonctionnent
-- `model/evaluate.py` : RMSE, MAE, MAPE (avec gestion des cibles nulles)
 - `model/tests/` : 15 tests pytest (anti-fuite, split temporel non-aléatoire
   et reproductible, gate de non-régression testé dans les deux sens, qualité
   des données)
@@ -140,26 +139,50 @@ demande ultérieure du candidat (voir `docs/veille.md`).
   récupérées et attribuées (Ameli.fr, Santé publique France) — vaccination,
   gestes barrières, symptômes/consultation, définition/saisonnalité ;
   `backend/agent/rag/fetch_corpus.py` documente comment les re-télécharger
-- `backend/agent/rag/retriever.py` : recherche RAG par TF-IDF (choix
-  justifié : corpus petit et statique, pas de dépendance/clé
-  supplémentaire pour un modèle d'embeddings)
-- `backend/agent/graph.py` : graphe LangGraph — nœuds `classify_intent`,
-  `clarify`, `fetch_data`, `retrieve_advice`, `generate_answer` ; outils
+- `backend/agent/rag/retriever.py` : recherche RAG par embeddings — Chroma
+  en mémoire (pas de `persist_directory`, réindexé depuis `corpus/` à
+  chaque démarrage : corpus petit et statique, moins cher qu'un index
+  persistant à resynchroniser) + embeddings locaux via fastembed (modèle
+  ONNX multilingue, pré-téléchargé au build de l'image Docker, aucun appel
+  réseau à l'inférence). Remplace l'ancien index TF-IDF (scikit-learn) —
+  toujours un choix valide pour un corpus de cette taille, mais des
+  embeddings sémantiques captent mieux les reformulations/synonymes ; pas
+  de clé API tierce nécessaire (Anthropic ne propose pas d'API
+  d'embeddings, cf. `docs/choix-llm.md`)
+- `backend/agent/agent.py` : agent à appel d'outils natif (fichier unique :
+  état, graphe, construction du LLM, cache process-wide, CLI) — un seul
+  cycle `chatbot` (LLM + outils liés via tool-calling) ↔ `tools` (exécute les
+  appels demandés). Le LLM décide LUI-MÊME, à chaque tour, quel outil
+  appeler (et avec quels arguments) ou s'il répond ; outils
   `get_incidence` (→ `/data`), `get_forecast` (→ `/predict`),
-  `search_advice` (→ RAG) ; jamais de calcul par le LLM lui-même
+  `search_advice` (→ RAG), déclarés en `@tool` LangChain (validation du
+  code région structurelle, dans l'outil). **Retravaillé le 2026-08-10** :
+  la v1 (conservée dans l'historique de `docs/demo-agent-c8.md`)
+  pré-classait l'intention via un prompt séparé et générait certaines
+  réponses (refus hors-périmètre, clarification par défaut) directement en
+  Python — corrigé suite à un retour direct sur la conception ("l'agent
+  doit générer les réponses lui-même, on ne doit jamais décider à sa
+  place"). Bénéfice collatéral réel : la v1 ne pouvait pas exprimer
+  "données ET prévision" dans la même requête (taxonomie d'intentions
+  fixe) ; la v2 le fait naturellement (le LLM appelle les deux outils dans
+  le même tour, cf. scénario 4 de `docs/demo-agent-c8.md`)
 - `backend/agent/prompts.py` : prompt système anti-hallucination (ne
-  répondre qu'à partir des données fournies, distinguer observation vs
-  prévision, refuser le hors-périmètre)
+  répondre qu'à partir des résultats de ses propres appels d'outils,
+  distinguer observation vs prévision, refuser le hors-périmètre,
+  demander une clarification plutôt que deviner une région)
 - `backend/agent/logging_routage.py` : journal structuré de chaque décision
-  de routage (nœud, décision, détails)
-- `backend/agent/tests/` : 10 tests pytest avec LLM factice (routage,
-  clarification, appel d'outils, garde-fou hors périmètre, résilience à un
-  outil en échec, robustesse au JSON mal formé)
+  de routage (nœud, décision, détails) — `intention`/`region_code_insee`
+  renvoyés par l'API sont désormais dérivés a posteriori des outils
+  réellement appelés par le LLM (traçabilité uniquement, ne pilote rien)
+- `backend/agent/tests/` : 13 tests pytest avec LLM factice (réponse
+  directe sans outil, appel d'un ou plusieurs outils dans le même tour,
+  validation structurelle du code région, résilience à un outil en échec,
+  mémoire multi-tours via checkpointer)
 - **Exécution réelle avec l'API Anthropic** (`docs/demo-agent-c8.md`) sur 4
   scénarios : conseil de prévention (RAG réel + réponse fidèle aux fiches),
-  données avec API `/data` indisponible (refus explicite d'inventer un
-  chiffre), question hors périmètre, clarification demandée pour une
-  prévision sans région précisée
+  question hors périmètre, clarification demandée pour une prévision sans
+  région précisée, données ET prévision en un seul tour (Bretagne, `/data`
+  et `/predict` réellement démarrés)
 - 1 incident réel documenté : réponse JSON de classification entourée de
   balises markdown par Claude, cassant le parsing — détecté au premier
   appel réel, corrigé, test de non-régression ajouté (voir `INCIDENTS.md`)
@@ -319,8 +342,17 @@ réelles :
    intégralement bloqué par le navigateur (toutes origines croisées vers
    les 3 API) — détecté par un vrai `curl -X OPTIONS` avec en-tête
    `Origin`, corrigé sur les 3 API (whitelist explicite, pas de wildcard)
+4. **DuckDB monté en lecture seule dans Docker** : `/predict` renvoyait un
+   500 en conditions réelles (`docker compose up`), invisible en local
+   hors conteneur — `get_duckdb_connection()` ignorait le mode lecture
+   seule du volume Docker ; corrigé (paramètre `read_only` explicite)
+5. **`/data/indicateurs` renvoyait les données de 1984** : tri par défaut
+   croissant sur un historique Sentinelles réel remontant à 1984 — `page=1`
+   renvoyait les toutes premières semaines connues au lieu des plus
+   récentes, détecté par un test manuel du dashboard/agent, corrigé (tri
+   inversé + réordonnancement chronologique côté graphique)
 
-**Total : 13 incidents réels documentés dans `INCIDENTS.md`.**
+**Total : 14 incidents réels documentés dans `INCIDENTS.md`.**
 
 Ces bugs — tous réels, tous détectés uniquement parce que l'exécution en
 conditions réelles est devenue possible — confirment que les 34 tests

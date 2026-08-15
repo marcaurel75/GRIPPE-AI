@@ -10,6 +10,8 @@ export function RegionGrid({ regionSelectionnee, onSelectionner }: RegionGridPro
   return (
     <div className="region-grid" role="group" aria-label="Carte régionale (sélection de région)">
       {REGIONS.map((region) => {
+        // Position de la tuile dans la grille CSS (voir data/regions.ts) ;
+        // [0, 0] par défaut si une région n'a pas de position définie.
         const [ligne, colonne] = POSITION_GRILLE[region.code_insee] ?? [0, 0];
         const estSelectionnee = region.code_insee === regionSelectionnee;
         return (

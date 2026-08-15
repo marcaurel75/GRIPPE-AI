@@ -1,28 +1,192 @@
-.app {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 1.5rem;
-  text-align: left;
+/* Mise en page racine : sidebar fixe à gauche + zone de contenu flexible. */
+.app-shell {
+  display: flex;
+  min-height: 100svh;
+  width: 100%;
 }
 
-.app header {
-  margin-bottom: 1.5rem;
+.app-sidebar {
+  flex-shrink: 0;
+  width: var(--sidebar-largeur);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px 14px;
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--border-hairline);
 }
 
+/* Bloc "marque" (logo + nom) en haut de la sidebar. */
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.app-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--ink-primary);
+  color: var(--surface-page);
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.app-brand-texte {
+  min-width: 0;
+}
+
+.app-brand-nom {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.app-brand-sous {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+/* Pied de sidebar ("Données en direct" + point animé), collé en bas via margin-top: auto. */
+.app-sidebar-pied {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 14px;
+}
+
+/* Point vert qui pulse doucement (animation définie dans index.css), pour
+   suggérer visuellement un flux de données actif. */
+.app-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-good);
+  flex-shrink: 0;
+  --pulse-color: rgba(12, 163, 12, 0.45);
+  animation: pulseRing 2.4s ease-out infinite;
+}
+
+.app-contenu {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  padding: 22px 32px 18px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.app-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.app-panels {
+  flex: 1;
+  padding: 24px 32px 40px;
+}
+
+/* Les panneaux masqués (attribut HTML `hidden`) restent montés dans le DOM
+   (voir App.tsx) mais ne sont jamais affichés. */
+.app-panel[hidden] {
+  display: none;
+}
+
+.app-panel {
+  animation: fadeIn 160ms ease both;
+  height: 100%;
+}
+
+/* Grille 2 colonnes pour le tableau de bord (carte, courbe, prévision). */
 .app-layout {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
+  gap: 16px;
+  max-width: 1040px;
 }
 
-.app-layout section {
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  padding: 1rem;
+/* La carte de prévision occupe toute la largeur (les 2 colonnes), sous les deux autres. */
+.app-layout .app-card--prevision {
+  grid-column: 1 / -1;
 }
 
-@media (max-width: 720px) {
+.app-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* La carte du chat a une hauteur bornée (pas toute la hauteur de la page),
+   pour rester utilisable même avec beaucoup de messages. */
+.app-card--chat {
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - 160px);
+  max-height: 640px;
+}
+
+/* Mise en page mobile/tablette : sidebar horizontale en haut plutôt que
+   verticale à gauche, grille du tableau de bord sur une seule colonne. */
+@media (max-width: 860px) {
+  .app-shell {
+    flex-direction: column;
+  }
+  .app-sidebar {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    border-right: none;
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 10px 14px;
+  }
+  .tabs {
+    flex-direction: row;
+  }
+  .tabs-indicateur {
+    display: none;
+  }
+  .app-sidebar-pied {
+    margin-top: 0;
+    margin-left: auto;
+    border-top: none;
+    padding-top: 0;
+  }
+  .app-header {
+    padding: 16px 20px;
+  }
+  .app-panels {
+    padding: 16px 20px 32px;
+  }
   .app-layout {
     grid-template-columns: 1fr;
+  }
+  .app-layout .app-card--prevision {
+    grid-column: auto;
+  }
+  .app-card--chat {
+    height: 70svh;
+    max-height: none;
   }
 }

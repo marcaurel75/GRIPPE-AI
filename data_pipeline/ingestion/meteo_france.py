@@ -25,6 +25,8 @@ le corpus d'entraînement du modèle en Phase 2.
 from __future__ import annotations
 
 import datetime as dt
+# gzip/io : décompression en mémoire des fichiers CSV.gz téléchargés (sans
+# passer par un fichier temporaire sur disque).
 import gzip
 import io
 import json
@@ -33,7 +35,7 @@ import logging
 import pandas as pd
 
 from data_pipeline import config
-from data_pipeline.db import get_duckdb_connection
+from data_pipeline.database import RawMeteo, duckdb_session
 from data_pipeline.ingestion.base import IngestionResult, http_get
 
 logger = logging.getLogger(__name__)
@@ -47,17 +49,24 @@ CODE_FICHIER_OVERRIDE = {"2A": "20", "2B": "20"}
 
 
 def _departements_regions() -> list[dict]:
+    # Référentiel département -> région (code_insee, code_region) versionné dans le repo.
     ref = json.loads((config.REPO_ROOT / "data_pipeline" / "reference" / "departements_regions.json").read_text(encoding="utf-8"))
     return ref["departements"]
 
 
 def _download_csv(dept_code_fichier: str, periode: str, groupe: str) -> pd.DataFrame | None:
+    # Construit l'URL du fichier CSV.gz correspondant à ce département/cette
+    # période/ce groupe de paramètres, le télécharge et le parse en DataFrame.
     url = f"{BASE_URL}/Q_{dept_code_fichier}_{periode}_{groupe}.csv.gz"
     try:
         response = http_get(url, accept="application/gzip")
+        # Décompresse le contenu téléchargé directement en mémoire (BytesIO),
+        # puis le lit comme un CSV séparé par ";" (format Météo-France).
         with gzip.GzipFile(fileobj=io.BytesIO(response.content)) as gz:
             return pd.read_csv(gz, sep=";", low_memory=False)
     except Exception:
+        # Un fichier manquant/en erreur (ex: période sans données pour ce
+        # département) ne doit pas interrompre les autres téléchargements.
         logger.warning("Météo-France : échec du téléchargement de %s", url)
         return None
 
@@ -67,76 +76,87 @@ def ingest(periodes: list[str] | None = None, departements: list[str] | None = N
     (ex : ["75", "13"]). Sert à limiter le volume pour une exécution rapide
     (CI, cf. .github/workflows/model-ci.yml) ; par défaut, les 96
     départements métropolitains sont traités."""
+    # Par défaut, seule la période récente est ingérée (voir docstring du module).
     periodes = periodes or ["latest-2025-2026"]
-    con = get_duckdb_connection()
     total = 0
     departements_traites = 0
     departements_en_echec: list[str] = []
     try:
-        deps = _departements_regions()
-        if departements:
-            deps = [d for d in deps if d["code_insee"] in set(departements)]
+        with duckdb_session() as session:
+            deps = _departements_regions()
+            if departements:
+                # Restreint la liste aux départements demandés (usage CI/tests).
+                deps = [d for d in deps if d["code_insee"] in set(departements)]
 
-        # Rafraîchissement complet, mais borné aux départements réellement
-        # traités par cet appel (cf. sentinelles.py pour le principe général) :
-        # un DELETE non borné effacerait les autres départements déjà ingérés
-        # lors d'un appel précédent avec un périmètre différent (ex : CI en
-        # sous-ensemble après un backfill complet).
-        codes_a_purger = [d["code_insee"] for d in deps]
-        if codes_a_purger:
-            placeholders = ",".join(["?"] * len(codes_a_purger))
-            con.execute(f"DELETE FROM raw_meteo WHERE departement_code IN ({placeholders})", codes_a_purger)
+            # Rafraîchissement complet, mais borné aux départements réellement
+            # traités par cet appel (cf. sentinelles.py pour le principe général) :
+            # un DELETE non borné effacerait les autres départements déjà ingérés
+            # lors d'un appel précédent avec un périmètre différent (ex : CI en
+            # sous-ensemble après un backfill complet).
+            codes_a_purger = [d["code_insee"] for d in deps]
+            if codes_a_purger:
+                session.query(RawMeteo).filter(RawMeteo.departement_code.in_(codes_a_purger)).delete(synchronize_session=False)
 
-        # dédoublonne les codes de fichier à télécharger (2A/2B -> un seul fichier "20")
-        codes_fichier_par_region: dict[str, list[dict]] = {}
-        for d in deps:
-            code_fichier = CODE_FICHIER_OVERRIDE.get(d["code_insee"], d["code_insee"])
-            codes_fichier_par_region.setdefault(code_fichier, []).append(d)
+            # dédoublonne les codes de fichier à télécharger (2A/2B -> un seul fichier "20")
+            codes_fichier_par_region: dict[str, list[dict]] = {}
+            for d in deps:
+                code_fichier = CODE_FICHIER_OVERRIDE.get(d["code_insee"], d["code_insee"])
+                codes_fichier_par_region.setdefault(code_fichier, []).append(d)
 
-        now = dt.datetime.now(dt.timezone.utc)
-        for code_fichier, deps_associes in codes_fichier_par_region.items():
-            for periode in periodes:
-                df_temp = _download_csv(code_fichier, periode, "RR-T-Vent")
-                df_hum = _download_csv(code_fichier, periode, "autres-parametres")
-                if df_temp is None:
-                    departements_en_echec.append(f"{code_fichier}/{periode}")
-                    continue
+            now = dt.datetime.now(dt.timezone.utc)
+            # Boucle : un fichier CSV téléchargé peut servir à plusieurs
+            # départements réels (cas Corse 2A/2B), d'où la double boucle
+            # fichier -> périodes puis fichier -> départements associés.
+            for code_fichier, deps_associes in codes_fichier_par_region.items():
+                for periode in periodes:
+                    # Télécharge les deux groupes de paramètres (température, humidité).
+                    df_temp = _download_csv(code_fichier, periode, "RR-T-Vent")
+                    df_hum = _download_csv(code_fichier, periode, "autres-parametres")
+                    if df_temp is None:
+                        departements_en_echec.append(f"{code_fichier}/{periode}")
+                        continue
 
-                df_temp = df_temp[["NUM_POSTE", "AAAAMMJJ", "TM"]]
-                if df_hum is not None and "UM" in df_hum.columns:
-                    df = df_temp.merge(df_hum[["NUM_POSTE", "AAAAMMJJ", "UM"]], on=["NUM_POSTE", "AAAAMMJJ"], how="left")
-                else:
-                    df = df_temp.copy()
-                    df["UM"] = None
+                    # Ne garde que les colonnes utiles côté température.
+                    df_temp = df_temp[["NUM_POSTE", "AAAAMMJJ", "TM"]]
+                    if df_hum is not None and "UM" in df_hum.columns:
+                        # Jointure température x humidité sur (station, jour).
+                        df = df_temp.merge(df_hum[["NUM_POSTE", "AAAAMMJJ", "UM"]], on=["NUM_POSTE", "AAAAMMJJ"], how="left")
+                    else:
+                        # Fichier humidité indisponible : on garde quand même
+                        # la température, avec humidité vide.
+                        df = df_temp.copy()
+                        df["UM"] = None
 
-                df["AAAAMMJJ"] = pd.to_datetime(df["AAAAMMJJ"], format="%Y%m%d", errors="coerce").dt.date
-                df = df.dropna(subset=["AAAAMMJJ"])
+                    # Convertit la date au format AAAAMMJJ (entier) en vraie
+                    # date ; les lignes non convertibles (format inattendu)
+                    # sont écartées.
+                    df["AAAAMMJJ"] = pd.to_datetime(df["AAAAMMJJ"], format="%Y%m%d", errors="coerce").dt.date
+                    df = df.dropna(subset=["AAAAMMJJ"])
 
-                for dept in deps_associes:
-                    records = [
-                        (
-                            dept["code_insee"],
-                            dept["code_region"],
-                            str(row.NUM_POSTE),
-                            row.AAAAMMJJ,
-                            None if pd.isna(row.TM) else float(row.TM),
-                            None if pd.isna(row.UM) else float(row.UM),
-                            now,
-                        )
-                        for row in df.itertuples(index=False)
-                    ]
-                    con.executemany(
-                        """
-                        INSERT INTO raw_meteo (
-                            departement_code, region_code_insee, num_poste, date,
-                            temperature_moyenne, humidite_moyenne, ingere_le
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        records,
-                    )
-                    total += len(records)
-                departements_traites += len(deps_associes)
-                logger.info("Météo-France : %s (%s) -> %d station-jours", code_fichier, periode, len(df))
+                    # Un même fichier peut alimenter plusieurs départements
+                    # réels (2A et 2B) : on insère les mêmes lignes une fois
+                    # par département associé, avec son propre code.
+                    for dept in deps_associes:
+                        records = [
+                            {
+                                "departement_code": dept["code_insee"],
+                                "region_code_insee": dept["code_region"],
+                                "num_poste": str(row.NUM_POSTE),
+                                "date": row.AAAAMMJJ,
+                                # NaN pandas converti explicitement en None
+                                # (SQL NULL) plutôt que d'être inséré tel quel.
+                                "temperature_moyenne": None if pd.isna(row.TM) else float(row.TM),
+                                "humidite_moyenne": None if pd.isna(row.UM) else float(row.UM),
+                                "ingere_le": now,
+                            }
+                            for row in df.itertuples(index=False)
+                        ]
+                        session.bulk_insert_mappings(RawMeteo, records)
+                        total += len(records)
+                    departements_traites += len(deps_associes)
+                    logger.info("Météo-France : %s (%s) -> %d station-jours", code_fichier, periode, len(df))
+
+            session.commit()
 
         succes = total > 0
         erreur = f"{len(departements_en_echec)} fichier(s) département en échec : {departements_en_echec}" if departements_en_echec else None
@@ -144,8 +164,6 @@ def ingest(periodes: list[str] | None = None, departements: list[str] | None = N
     except Exception as exc:  # noqa: BLE001 - tolérance aux pannes voulue (C1)
         logger.exception("Échec ingestion Météo-France")
         return IngestionResult(source="meteo_france", succes=False, lignes_ingerees=total, erreur=str(exc))
-    finally:
-        con.close()
 
 
 if __name__ == "__main__":

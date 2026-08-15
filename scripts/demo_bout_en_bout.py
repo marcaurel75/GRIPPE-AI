@@ -30,11 +30,16 @@ logger = logging.getLogger("demo")
 
 @dataclass
 class Etape:
+    # Une étape de la démo : son nom, son statut (OK par défaut si jamais
+    # atteint, ECHEC sinon) et un détail lisible (résumé du succès ou message
+    # d'erreur).
     nom: str
     statut: str = "ECHEC"
     detail: str = ""
 
 
+# Liste cumulative de toutes les étapes exécutées, dans l'ordre — affichée en
+# résumé à la fin.
 resultats: list[Etape] = []
 
 
@@ -43,10 +48,14 @@ def executer(nom: str, fonction) -> None:
         detail = fonction()
         resultats.append(Etape(nom, "OK", detail or ""))
     except Exception as exc:  # noqa: BLE001 - le but est justement de capturer tout échec proprement
+        # Une étape en échec n'interrompt jamais les suivantes (cf. docstring
+        # du module) : l'exception est convertie en Etape "ECHEC" et on continue.
         resultats.append(Etape(nom, "ECHEC", str(exc)))
 
 
 def etape_donnees_duckdb() -> str:
+    # Import local (pas en tête de fichier) : isole l'étape, si le module
+    # importé plante au chargement, seule cette étape échoue.
     from data_pipeline.aggregation.weekly_regional import build_indicateur_hebdo
 
     df = build_indicateur_hebdo()
@@ -56,7 +65,7 @@ def etape_donnees_duckdb() -> str:
 
 
 def etape_features_modele() -> str:
-    from model.features import table_apprentissage_complete
+    from model.model import table_apprentissage_complete
 
     df = table_apprentissage_complete()
     if len(df) < 20:
@@ -65,22 +74,24 @@ def etape_features_modele() -> str:
 
 
 def etape_registre_modele() -> str:
-    from model import registry
+    from model import model as registry
 
     version = registry.version_production()
     if version is None:
-        raise RuntimeError("Aucun modèle en production — lancer `python -m model.train` (C13)")
+        raise RuntimeError("Aucun modèle en production — lancer `python -m model.model` (C13)")
     return f"version en production : {version} (C9 support, C13)"
 
 
 def etape_rag_local() -> str:
-    from backend.agent.rag.retriever import RetrieverRAG
+    from backend.agent.rag.retriever import retrieve_advice, vectorstore
 
-    r = RetrieverRAG()
-    sections = r.rechercher("vaccination contre la grippe")
-    if not sections:
+    resultat = retrieve_advice("vaccination contre la grippe")
+    if not resultat or resultat.startswith("Aucune fiche"):
         raise RuntimeError("Le RAG local n'a retourné aucune section")
-    return f"{len(r.sections)} sections indexées, {len(sections)} pertinente(s) pour une requête test (C8)"
+    # Nombre total de sections indexées dans la collection Chroma — preuve
+    # que l'indexation a bien eu lieu, pas seulement que la recherche répond.
+    n_sections = len(vectorstore.get()["ids"])
+    return f"{n_sections} sections indexées, réponse trouvée pour une requête test (C8)"
 
 
 def _health(url: str) -> str:
@@ -106,6 +117,8 @@ def etape_api_agent() -> str:
 def etape_agent_reel() -> str:
     from backend.agent.agent import repondre
 
+    # Seule étape qui déclenche un vrai appel payant à l'API Anthropic —
+    # opt-in via --appel-llm-reel (voir main() ci-dessous).
     etat = repondre("Comment se faire vacciner contre la grippe ?")
     if not etat.get("reponse"):
         raise RuntimeError("Pas de réponse de l'agent")
@@ -117,6 +130,8 @@ def main() -> int:
     parser.add_argument("--appel-llm-reel", action="store_true", help="Effectue un vrai appel à l'API Anthropic (payant, nécessite LLM_API_KEY)")
     args = parser.parse_args()
 
+    # Exécute chaque brique du projet dans l'ordre logique du pipeline
+    # (données -> modèle -> RAG -> API -> agent), en accumulant les résultats.
     executer("1. Agrégation des données (DuckDB -> table région x semaine)", etape_donnees_duckdb)
     executer("2. Feature engineering pour le modèle", etape_features_modele)
     executer("3. Registre de modèles (version en production)", etape_registre_modele)
@@ -135,6 +150,8 @@ def main() -> int:
     n_ok = sum(1 for e in resultats if e.statut == "OK")
     print(f"\n{n_ok}/{len(resultats)} étapes réussies.")
     print("Les étapes en échec sont normales si PostgreSQL/Docker ne sont pas démarrés sur ce poste (voir INCIDENTS.md).")
+    # Toujours 0 : ce script est une démonstration/diagnostic, pas une
+    # vérification stricte — le résumé imprimé suffit à juger du résultat.
     return 0
 
 

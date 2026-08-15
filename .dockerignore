@@ -1,0 +1,35 @@
+# Contexte de build (docker/backend.Dockerfile) : uniquement requirements.txt,
+# data_pipeline/, model/, backend/ sont réellement COPYés dans l'image (voir
+# le Dockerfile) — tout le reste alourdit inutilement le transfert de
+# contexte vers le démon Docker à chaque build (bug réel constaté : ~490 Mo
+# de contexte transférés en ~4 min à cause de .venv/, .git/, node_modules/
+# et des artefacts locaux générés, cf. INCIDENTS.md).
+
+.git/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend (image séparée, docker/frontend.Dockerfile a son propre contexte
+# implicite via frontend/ mais ce fichier s'applique aussi à son build)
+node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+
+# Artefacts générés localement (jamais nécessaires dans l'image : soit
+# régénérés au build, soit montés en volume à l'exécution)
+backend/agent/rag/.embeddings_cache/
+backend/agent/data/
+data_pipeline/episcope.duckdb
+data_pipeline/episcope.duckdb.wal
+model/artifacts/
+monitoring/rapports/
+
+.idea/
+.vscode/
+*.log

@@ -1,111 +1,186 @@
+/* Palette et jetons de design partagés par toute l'application (variables
+   CSS), en thème clair par défaut — voir le bloc @media plus bas pour le
+   thème sombre. */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
   color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+
+  --ink-primary: #0b0b0b;
+  --ink-secondary: #52514e;
+  --ink-muted: #898781;
+  --border-hairline: rgba(11, 11, 11, 0.12);
+
+  /* Un seul accent dans toute l'appli — celui de la courbe d'incidence
+     (voir IncidenceChart) : le chrome de l'interface s'aligne sur la
+     couleur des données plutôt que d'ajouter une deuxième teinte "marque". */
+  --accent: #2a78d6;
+  --accent-ink: #ffffff;
+  --series-1: #2a78d6;
+
+  --surface-page: #f7f7f5;
+  --surface-sidebar: #f0efeb;
+  --surface-card: #ffffff;
+  --surface-inset: #f2f1ed;
+  --surface-hover: rgba(11, 11, 11, 0.045);
+
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+
+  --chart-surface: #ffffff;
+  --chart-series-1: #2a78d6;
+  --chart-grid: #e5e4de;
+  --chart-baseline: #c3c2b7;
+  --chart-muted: #898781;
+
+  --shadow-sm: 0 1px 2px rgba(11, 11, 11, 0.06);
+
+  --sidebar-largeur: 232px;
+  --sans:
+    -apple-system, "Segoe UI", system-ui, Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Réglages de rendu du texte, appliqués globalement via l'héritage CSS. */
+  font: 15px/1.5 var(--sans);
+  color: var(--ink-secondary);
+  background: var(--surface-page);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+}
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
+/* Redéfinit les mêmes variables pour le thème sombre (préférence système) —
+   le reste des styles utilise les variables, jamais les couleurs en dur. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink-primary: #f2f2f0;
+    --ink-secondary: #b3b1a9;
+    --ink-muted: #7d7b74;
+    --border-hairline: rgba(255, 255, 255, 0.1);
+
+    --accent: #3987e5;
+    --accent-ink: #ffffff;
+    --series-1: #3987e5;
+
+    --surface-page: #101113;
+    --surface-sidebar: #0a0b0c;
+    --surface-card: #16171a;
+    --surface-inset: #1c1d20;
+    --surface-hover: rgba(255, 255, 255, 0.06);
+
+    --chart-surface: #16171a;
+    --chart-series-1: #3987e5;
+    --chart-grid: #26272b;
+    --chart-baseline: #34353a;
+    --chart-muted: #7d7b74;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+/* border-box partout : padding/border n'agrandissent jamais un élément
+   au-delà de sa largeur/hauteur définie. */
+* {
+  box-sizing: border-box;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--surface-page);
 }
 
+/* Typographie des titres, cohérente sur toute l'appli. */
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+h2,
+h3 {
+  font-family: var(--sans);
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin: 0;
+  letter-spacing: -0.01em;
 }
-
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: 1.375rem;
 }
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
+  font-size: 0.9375rem;
+  letter-spacing: 0;
 }
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+button {
+  font-family: inherit;
 }
 
 code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 0.85em;
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--surface-inset);
+  color: var(--ink-primary);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Animations réutilisées par plusieurs composants (apparition en fondu,
+   spinner de chargement, effet de scintillement, halo de pulsation). */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 var(--pulse-color, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(0, 0, 0, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
+  }
+}
+
+/* Accessibilité : désactive quasiment toutes les animations/transitions
+   pour les utilisateurs ayant demandé "réduire les animations" au niveau système. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

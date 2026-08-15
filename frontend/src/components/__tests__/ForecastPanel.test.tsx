@@ -22,6 +22,7 @@ describe("ForecastPanel", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => prevision } as Response));
 
     render(<ForecastPanel regionCodeInsee="75" />);
+    // Le composant n'appelle l'API qu'au clic (bouton "Obtenir la prévision"), pas au montage.
     await userEvent.click(screen.getByRole("button", { name: /obtenir la prévision/i }));
 
     await waitFor(() => expect(screen.getByTestId("forecast-result")).toBeInTheDocument());
@@ -38,6 +39,7 @@ describe("ForecastPanel", () => {
     render(<ForecastPanel regionCodeInsee="75" />);
     await userEvent.click(screen.getByRole("button", { name: /obtenir la prévision/i }));
 
+    // Vérifie que le message d'erreur affiché est bien enrichi pour le cas 503 (pas un message générique).
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.getByRole("alert").textContent).toMatch(/aucun modèle en production/i);
   });

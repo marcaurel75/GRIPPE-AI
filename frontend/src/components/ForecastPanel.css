@@ -1,0 +1,129 @@
+.forecast-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.forecast-bouton {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease;
+}
+
+.forecast-bouton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, black);
+}
+
+/* Pendant le calcul (bouton désactivé) : curseur "progress" plutôt que "not-allowed". */
+.forecast-bouton:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Petit cercle tournant (animation `spin` définie dans index.css), affiché
+   pendant le chargement de la prévision. */
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: currentColor;
+  animation: spin 700ms linear infinite;
+}
+
+.forecast-erreur {
+  color: var(--status-critical);
+  font-size: 0.85rem;
+}
+
+.forecast-resultat {
+  animation: fadeIn 160ms ease both;
+  padding-top: 2px;
+}
+
+/* Grande valeur mise en avant (chiffre de la prévision) + son unité. */
+.forecast-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.forecast-hero-valeur {
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.forecast-hero-unite {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.forecast-sous-titre {
+  margin: 2px 0 12px;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+}
+
+/* Jauge horizontale représentant l'intervalle de confiance (voir ForecastPanel.tsx
+   pour le calcul des positions en %). */
+.forecast-meter-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+}
+
+.forecast-meter-plage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 32%, var(--surface-inset));
+}
+
+/* Point marquant la valeur exacte prédite, animé lors des changements de position. */
+.forecast-meter-point {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface-card);
+  transform: translate(-50%, -50%);
+  transition: left 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.forecast-intervalle {
+  margin: 8px 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+}
+
+/* Badge "Modèle vX · prévision, pas une observation", en bas de la carte. */
+.forecast-chip {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+}

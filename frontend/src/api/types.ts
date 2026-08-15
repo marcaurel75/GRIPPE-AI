@@ -1,6 +1,8 @@
 // Types alignés sur les schémas Pydantic réels des 3 API backend :
-// backend/api_data/schemas.py, backend/api_predict/schemas.py, backend/agent/schemas.py
+// backend/api_data/main.py, backend/api_predict/main.py, backend/agent/main.py
 
+// Reflète IndicateurHebdoOut (backend/api_data/main.py) : une ligne
+// d'indicateurs observés pour une région x semaine donnée.
 export interface IndicateurHebdo {
   region_code_insee: string;
   region_nom: string;
@@ -22,6 +24,7 @@ export interface IndicateurHebdo {
   part_academies_en_vacances: number | null;
 }
 
+// Reflète PageIndicateurHebdo : enveloppe de pagination pour GET /data/indicateurs.
 export interface PageIndicateurHebdo {
   page: number;
   page_size: number;
@@ -29,6 +32,7 @@ export interface PageIndicateurHebdo {
   resultats: IndicateurHebdo[];
 }
 
+// Reflète PredictionResponse (backend/api_predict/main.py) : résultat de POST /predict.
 export interface PredictionResponse {
   region_code_insee: string;
   annee_cible: number;
@@ -39,20 +43,27 @@ export interface PredictionResponse {
   version_modele: string;
 }
 
+// Reflète EtapeRoutageOut (backend/agent/main.py) : une entrée du journal de
+// traçabilité de l'agent.
 export interface EtapeRoutage {
   noeud: string;
   decision: string;
   details: Record<string, unknown>;
 }
 
+// Reflète ChatResponse (backend/agent/main.py) : résultat de POST /agent/chat.
 export interface ChatResponse {
   question: string;
   intention: string;
   region_code_insee: string | null;
   reponse: string;
   routage_log: EtapeRoutage[];
+  conversation_id: string;
 }
 
+// Erreur typée levée par le client API (frontend/src/api/client.ts) quand
+// une réponse HTTP n'est pas 2xx — porte le code de statut pour permettre
+// un traitement différencié côté composants (401 vs 503, etc.).
 export class ApiError extends Error {
   statusCode: number;
 

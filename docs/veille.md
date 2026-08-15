@@ -25,7 +25,7 @@ sujets via les canaux indiqués en fin de document (§6).
   outils, alerter sur une latence p95 > 5s ou un taux d'erreur > 1% —
   Prometheus + Grafana étant cité comme standard 2026.
 
-**Pertinence pour ÉpiScope** : notre graphe (`backend/agent/graph.py`) suit
+**Pertinence pour ÉpiScope** : notre graphe (`backend/agent/agent.py`) suit
 déjà le principe "un nœud = une responsabilité" (`classify_intent`,
 `clarify`, `fetch_data`, `retrieve_advice`, `generate_answer`), et
 `docs/demo-agent-c8.md` documente le comportement de chaque nœud
@@ -63,7 +63,7 @@ en Phase 2 — (1) XGBoost est une option défendable pour ce cas d'usage
 compétitif voire supérieur selon les études, sans nécessiter la complexité
 d'un modèle séquentiel ; (2) le point de vigilance sur le "contexte
 épidémiologique" recoupe directement notre limite déjà documentée
-(`model/train.py`, `INCIDENTS.md`) : notre modèle, entraîné sur ~1,5 an de
+(`model/model.py`, `INCIDENTS.md`) : notre modèle, entraîné sur ~1,5 an de
 données, généralise mal d'une saison à l'autre faute d'historique
 météo/incidence suffisant pour apprendre la saisonnalité — cette veille
 confirme que c'est un axe d'amélioration reconnu dans la littérature, pas

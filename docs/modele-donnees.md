@@ -6,7 +6,7 @@ minimisation, non-réidentification) est formalisé dans
 [docs/rgpd.md](rgpd.md) (C4).
 
 > **Mise à jour Phase 1.** Le schéma ci-dessous a été affiné lors de
-> l'implémentation (`data_pipeline/models.py`) par rapport à la version
+> l'implémentation (`data_pipeline/database.py`) par rapport à la version
 > Phase 0 : voir §3bis pour le détail et la justification de chaque
 > ajustement. La version SQLAlchemy fait foi.
 
@@ -115,7 +115,7 @@ erDiagram
   donnée de santé nominative : conforme à la contrainte « aucune donnée
   patient » du projet.
 - Les contraintes (clés étrangères, unicité région+semaine, unicité
-  code_insee) sont implémentées dans `data_pipeline/models.py` (SQLAlchemy)
+  code_insee) sont implémentées dans `data_pipeline/database.py` (SQLAlchemy)
   et détaillées dans `docs/rgpd.md` pour le volet RGPD.
 
 ## 5. Compétences couvertes

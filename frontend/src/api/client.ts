@@ -6,12 +6,16 @@
 import type { ChatResponse, PageIndicateurHebdo, PredictionResponse } from "./types";
 import { ApiError } from "./types";
 
-const API_DATA_URL = import.meta.env.VITE_API_DATA_URL || "http://localhost:8000";
-const API_PREDICT_URL = import.meta.env.VITE_API_PREDICT_URL || "http://localhost:8001";
-const API_AGENT_URL = import.meta.env.VITE_API_AGENT_URL || "http://localhost:8002";
+// URLs des 3 services, surchargeables via variables d'environnement Vite
+// (VITE_*), avec des valeurs par défaut adaptées au développement local.
+export const API_DATA_URL = import.meta.env.VITE_API_DATA_URL || "http://localhost:8000";
+export const API_PREDICT_URL = import.meta.env.VITE_API_PREDICT_URL || "http://localhost:8001";
+export const API_AGENT_URL = import.meta.env.VITE_API_AGENT_URL || "http://localhost:8002";
 const API_KEY = import.meta.env.VITE_API_KEY || "changeme";
 
 async function appelerApi<T>(url: string, options: RequestInit = {}): Promise<T> {
+  // Fusionne les en-têtes communs (Content-Type, clé API) avec ceux
+  // éventuellement passés par l'appelant.
   const reponse = await fetch(url, {
     ...options,
     headers: {
@@ -21,6 +25,8 @@ async function appelerApi<T>(url: string, options: RequestInit = {}): Promise<T>
     },
   });
   if (!reponse.ok) {
+    // Toute réponse non-2xx devient une ApiError typée, avec le code de
+    // statut HTTP préservé pour un traitement différencié côté composants.
     const corps = await reponse.text();
     throw new ApiError(`Erreur API (${reponse.status}) : ${corps}`, reponse.status);
   }
@@ -39,9 +45,24 @@ export function recupererPrevision(regionCodeInsee: string): Promise<PredictionR
   });
 }
 
-export function envoyerMessageAgent(question: string): Promise<ChatResponse> {
+export function envoyerMessageAgent(question: string, conversationId?: string): Promise<ChatResponse> {
   return appelerApi<ChatResponse>(`${API_AGENT_URL}/agent/chat`, {
     method: "POST",
-    body: JSON.stringify({ question }),
+    // conversationId absent -> null explicite, cohérent avec ChatRequest
+    // côté backend (conversation_id: str | None).
+    body: JSON.stringify({ question, conversation_id: conversationId ?? null }),
   });
+}
+
+// Ping simple pour la supervision (C20 côté frontend) : ne lève jamais,
+// renvoie juste si le service a répondu 200 sur /health.
+export async function verifierSante(url: string): Promise<boolean> {
+  try {
+    const reponse = await fetch(`${url}/health`);
+    return reponse.ok;
+  } catch {
+    // Erreur réseau (service injoignable) traitée comme "pas en bonne santé",
+    // pas comme une erreur qui remonte à l'appelant.
+    return false;
+  }
 }

@@ -44,7 +44,7 @@ Sources de détection, par ordre de rapidité :
 - Redémarrage ciblé : `docker compose restart <service>` (résout les
   incidents transitoires — perte de connexion réseau, état mémoire corrompu).
 - Rollback modèle : si une version de modèle fraîchement promue dégrade la
-  qualité des prévisions, `model/registry.py` conserve toutes les versions
+  qualité des prévisions, `model/model.py` conserve toutes les versions
   précédentes — mettre à jour `registry.json` pour repointer `production`
   vers la version antérieure, puis redémarrer `api_predict`.
 - Dégradation contrôlée : les 3 API sont conçues pour échouer proprement

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from model.features import CIBLE, COLONNES_FEATURES, build_feature_table, table_apprentissage_complete
+from model.model import CIBLE, COLONNES_FEATURES, build_feature_table, table_apprentissage_complete
 
 
 def _indicateur_hebdo_synthetique() -> pd.DataFrame:
@@ -40,6 +40,8 @@ def test_la_cible_est_bien_la_semaine_suivante():
 def test_les_lags_ne_regardent_jamais_vers_le_futur():
     table = build_feature_table(_indicateur_hebdo_synthetique())
     ligne_semaine_3 = table[table.numero_semaine_iso == 3].iloc[0]
+    # Vérifie que S, S-1, S-2 pointent bien vers le passé (semaines 3, 2, 1),
+    # jamais vers une valeur postérieure à la semaine 3.
     assert ligne_semaine_3["incidence_grippe_S"] == 30.0
     assert ligne_semaine_3["incidence_grippe_S_moins_1"] == 20.0
     assert ligne_semaine_3["incidence_grippe_S_moins_2"] == 10.0
@@ -56,4 +58,5 @@ def test_calendrier_de_la_semaine_cible_est_autorise():
 
 def test_table_complete_sans_valeur_manquante():
     table = table_apprentissage_complete(_indicateur_hebdo_synthetique())
+    # Après filtrage, ni la cible ni aucune feature ne doit contenir de NaN.
     assert not table[[CIBLE, *COLONNES_FEATURES]].isna().any().any()

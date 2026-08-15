@@ -48,13 +48,12 @@ episcope/
 │   ├── aggregation/                # C3 : agrégation hebdo x régionale
 │   ├── queries/                     # C2 : requêtes SQL PostgreSQL et DuckDB
 │   ├── tests/                        # tests pytest (ingestion, agrégation)
-│   ├── models.py                      # schéma PostgreSQL (SQLAlchemy)
-│   └── db.py
+│   └── database.py                    # schéma PostgreSQL (SQLAlchemy) + connexions PostgreSQL/DuckDB
 ├── backend/
-│   ├── api_data/                 # API du jeu de données (C5)
-│   ├── api_predict/               # API exposant le modèle (C9)
+│   ├── api_data/main.py           # API du jeu de données (C5) — routes, schémas, auth
+│   ├── api_predict/main.py         # API exposant le modèle (C9) — routes, schémas, auth
 │   └── agent/                      # Agent LangGraph + RAG (C7, C8, C10)
-├── model/                 # Entraînement, tests, monitoring (C11, C12, C13)
+├── model/model.py         # Feature engineering, entraînement, registre, évaluation (C11, C12, C13)
 ├── frontend/              # Dashboard React/TS : carte, courbes, prévision, chat (C17, C10)
 ├── monitoring/            # Prometheus/Grafana provisionnés, drift Evidently (C11, C20)
 ├── docker/                # Dockerfiles (backend partagé, frontend) — C19
@@ -100,7 +99,7 @@ pytest
 ```bash
 # Entraînement (feature engineering + split temporel strict + XGBoost),
 # versionné dans le registre local (C9 support, C13)
-python -m model.train
+python -m model.model
 
 # API de prévision (C9) — nécessite un modèle en production (voir ci-dessus)
 uvicorn backend.api_predict.main:app --reload --port 8001
@@ -217,4 +216,4 @@ compétence par compétence : [COMPETENCES.md](COMPETENCES.md).
 
 Voir [COMPETENCES.md](COMPETENCES.md) pour la matrice des 21 compétences et leurs
 preuves, et [INCIDENTS.md](INCIDENTS.md) pour le journal des incidents réels
-(10 au total) rencontrés pendant le développement.
+(14 au total) rencontrés pendant le développement.

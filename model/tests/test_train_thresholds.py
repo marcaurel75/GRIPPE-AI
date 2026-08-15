@@ -6,8 +6,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from model import registry, train
-from model.features import CIBLE, COLONNES_FEATURES, COLONNES_CLE
+# Deux alias vers le même module model.model : `registry` et `train` — reflète
+# le fait que ce fichier unique porte à la fois le registre de versions et la
+# logique d'entraînement (voir model/model.py).
+from model import model as registry
+from model import model as train
+from model.model import CIBLE, COLONNES_FEATURES, COLONNES_CLE
 
 
 def _table_synthetique(n: int, apprenable: bool, graine: int = 0) -> pd.DataFrame:
@@ -26,10 +30,12 @@ def _table_synthetique(n: int, apprenable: bool, graine: int = 0) -> pd.DataFram
     cible, le modèle ne peut donc pas faire mieux qu'une constante."""
     rng = np.random.default_rng(graine)
     t = np.arange(n)
+    # Signal bruité en retard de phase (ce que "voit" la persistance).
     incidence_s = 50 + 20 * np.sin(t / 5) + rng.normal(0, 1, n)
     phase_cible = 50 + 20 * np.sin((t + 1) / 5)  # composante déterministe de la cible, connue à l'avance
     cible = phase_cible + rng.normal(0, 1, n)
 
+    # Toutes les features à 0 par défaut, puis on peuple celles qui comptent.
     df = pd.DataFrame({c: 0.0 for c in COLONNES_FEATURES}, index=range(n))
     df["incidence_grippe_S"] = incidence_s
     df["temperature_moyenne_S"] = phase_cible if apprenable else rng.normal(0, 1, n)
@@ -40,6 +46,8 @@ def _table_synthetique(n: int, apprenable: bool, graine: int = 0) -> pd.DataFram
     df[CIBLE] = cible
 
     if not apprenable:
+        # Remplace toutes les features par du bruit pur : aucune ne porte
+        # d'information exploitable sur la cible.
         for c in COLONNES_FEATURES:
             df[c] = rng.normal(0, 1, n)
 
@@ -50,6 +58,7 @@ def test_split_temporel_est_strictement_chronologique():
     df = _table_synthetique(50, apprenable=True)
     train_set, test_set = train.split_temporel(df, proportion_test=0.2)
 
+    # Aucune semaine de test ne doit être antérieure à une semaine de train.
     assert train_set["numero_semaine_iso"].max() < test_set["numero_semaine_iso"].min()
     assert len(train_set) + len(test_set) == len(df)
 
@@ -67,6 +76,8 @@ def test_split_temporel_nest_pas_un_tirage_aleatoire():
 
 @pytest.fixture()
 def registre_temporaire(tmp_path, monkeypatch):
+    # Redirige le registre de modèles vers un dossier temporaire, pour ne
+    # jamais toucher au vrai registre local pendant les tests.
     monkeypatch.setattr(registry, "ARTIFACTS_DIR", tmp_path)
     monkeypatch.setattr(registry, "REGISTRY_PATH", tmp_path / "registry.json")
     yield
@@ -76,20 +87,24 @@ def test_modele_apprenable_bat_la_baseline_et_est_promu(registre_temporaire):
     df = _table_synthetique(200, apprenable=True)
     metadata = train.entrainer(df, proportion_test=0.2)
 
+    # Un modèle qui exploite un vrai signal doit battre la baseline et être promu.
     assert metadata["bat_la_baseline"] is True
     assert metadata["promu_en_production"] is True
     assert registry.version_production() == metadata["version"]
 
 
 def test_gate_refuse_une_version_qui_regresse(registre_temporaire):
+    # Entraîne d'abord une bonne version (promue en production)...
     bonne = _table_synthetique(200, apprenable=True, graine=1)
     meta_bonne = train.entrainer(bonne, proportion_test=0.2)
     assert meta_bonne["promu_en_production"] is True
     version_en_prod = registry.version_production()
 
+    # ...puis une mauvaise version (bruit pur, ne peut pas apprendre).
     mauvaise = _table_synthetique(200, apprenable=False, graine=2)
     meta_mauvaise = train.entrainer(mauvaise, proportion_test=0.2)
 
+    # La mauvaise version est enregistrée (traçabilité) mais jamais promue.
     assert meta_mauvaise["promu_en_production"] is False
     # la production reste sur la bonne version, la mauvaise est enregistrée mais pas déployée
     assert registry.version_production() == version_en_prod
@@ -97,6 +112,8 @@ def test_gate_refuse_une_version_qui_regresse(registre_temporaire):
 
 
 def test_entrainement_leve_une_erreur_si_pas_assez_de_donnees(registre_temporaire):
+    # Trop peu de lignes (5 < 20 minimum) : entrainer() doit refuser
+    # explicitement plutôt que de produire un modèle non fiable.
     df = _table_synthetique(5, apprenable=True)
     with pytest.raises(ValueError):
         train.entrainer(df)

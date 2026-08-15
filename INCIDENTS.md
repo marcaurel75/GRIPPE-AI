@@ -370,3 +370,78 @@ Chaque entrée suit la structure : **Détection → Diagnostic → Correctif →
   `ChatPanel` auraient échoué silencieusement côté navigateur) jusqu'à ce
   correctif — détecté avant toute démonstration utilisateur, aucun impact
   réel subi.
+
+## [2026-08-10] `/predict` échoue en Docker : DuckDB monté en lecture seule
+
+- **Contexte** : premier clic réel sur "Obtenir la prévision S+1" dans le
+  dashboard servi par `docker compose up` (au-delà des tests, qui
+  n'exercent pas le volume Docker réel).
+- **Détection** : le bouton affichait "Prévision indisponible : Failed to
+  fetch" — un message générique de la Fetch API du navigateur qui ne
+  distingue pas panne réseau, CORS ou 5xx sans en-têtes CORS. `curl -i -X
+  POST http://localhost:8001/predict -H "Origin: http://localhost:3000"`
+  a montré un `500 Internal Server Error` **sans en-tête
+  `Access-Control-Allow-Origin`** : Starlette n'ajoute pas les en-têtes CORS
+  sur une exception non gérée qui remonte jusqu'au gestionnaire d'erreur
+  par défaut, donc le navigateur bloque la réponse et `fetch()` lève une
+  `TypeError` — d'où le message générique côté frontend.
+- **Diagnostic** : `docker logs episcope-api-predict` montrait
+  `duckdb.duckdb.IOException: IO Error: Cannot open file
+  ".../episcope.duckdb": Read-only file system`. `docker-compose.yml`
+  monte `data_pipeline/episcope.duckdb` en lecture seule (`:ro`) dans
+  `api_predict` (à raison : plusieurs conteneurs y accèdent en parallèle),
+  mais `data_pipeline/db.py::get_duckdb_connection()` ouvrait toujours la
+  connexion DuckDB en lecture-écriture (mode par défaut de
+  `duckdb.connect()`), y compris pour la requête purement lecture
+  `calendrier_part_academies_en_vacances()` appelée par `/predict`.
+- **Correctif** : `get_duckdb_connection(read_only: bool = False)` accepte
+  désormais un paramètre explicite ; `calendrier_part_academies_en_vacances`
+  (la seule fonction appelée depuis un conteneur avec le fichier monté
+  `:ro`) l'ouvre en `read_only=True`, ce que DuckDB autorise en accès
+  concurrent multi-lecteurs.
+- **Prévention** : les tests unitaires de `/predict` utilisent un DuckDB
+  local en lecture-écriture (pas de volume Docker `:ro`) — comme pour
+  l'incident CORS ci-dessus, ce bug ne pouvait être détecté que par un
+  test réel en conditions Docker (`docker compose up --build` + clic
+  manuel), pas par la suite pytest seule.
+- **Impact** : `/predict` était totalement inutilisable en déploiement
+  Docker réel (mais fonctionnel en local hors conteneur, d'où l'absence de
+  détection avant ce test manuel) — détecté et corrigé avant toute
+  démonstration, aucun impact réel subi.
+
+## [2026-08-10] `/data/indicateurs` renvoie les données de 1984 au lieu des plus récentes
+
+- **Contexte** : utilisation manuelle du dashboard et de l'assistant
+  conversationnel une fois `/predict` corrigé (incident précédent) — le
+  graphique d'incidence affichait des semaines "S44/1984 … S51/1984", et
+  l'agent répondait "L'incidence a augmenté... passant de 0 à 24 cas"
+  toujours sur des semaines de 1984, malgré des questions portant
+  explicitement sur "cette semaine" ou "les 4 dernières semaines".
+- **Détection** : signalé directement par un test manuel de l'assistant
+  ("c'est normal ?") — pas une donnée factice : le Réseau Sentinelles
+  fournit réellement un historique remontant à 1984 (cf. `INCIDENTS.md`
+  entrées C2, 28 340 lignes 1984-2026), donc la première page d'un tri
+  ascendant renvoie légitimement les toutes premières semaines connues.
+- **Diagnostic** : `backend/api_data/main.py::lister_indicateurs` triait
+  `ORDER BY annee, numero_semaine_iso, region.code_insee` (ordre croissant,
+  donc le plus ancien en premier) et paginait dessus — `page=1` renvoyait
+  systématiquement les semaines les plus anciennes de tout l'historique
+  plutôt que les plus récentes. Le frontend (`IncidenceChart`, page 1,
+  8 lignes) et l'outil `get_incidence` de l'agent (page 1, 4 lignes, dont
+  le docstring disait pourtant "dernières valeurs connues") appelaient
+  tous les deux cette route avec `page=1` en attendant l'inverse.
+- **Correctif** : tri inversé (`.desc()` sur année et semaine ISO) — `page=1`
+  renvoie désormais les semaines les plus récentes en premier, conforme à
+  l'attente des deux appelants. `IncidenceChart` réordonne le tableau reçu
+  (`.reverse()`) pour reconstituer l'ordre chronologique attendu par une
+  courbe temporelle (le plus ancien à gauche).
+- **Prévention** : `test_pagination_decoupe_correctement_les_resultats`
+  vérifiait la découpe en pages mais pas leur ordre — n'aurait pas
+  détecté un tri inversé par erreur. Limite assumée pour l'instant (pas de
+  nouveau test d'ordre ajouté dans l'immédiat).
+- **Impact** : le dashboard et l'assistant affichaient des données
+  cohérentes en apparence (chiffres réels, pas inventés) mais
+  systématiquement hors-sujet par rapport à "l'actualité" attendue par un
+  utilisateur — silencieux (aucune erreur, aucun log), n'aurait pu être
+  détecté que par une relecture attentive des dates affichées. Corrigé
+  avant toute démonstration finale.
